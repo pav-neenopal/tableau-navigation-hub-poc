@@ -26,20 +26,11 @@
       <button id="headerLayoutBtn" class="secondary author-only">Header layout</button>
       <button id="headerColorBtn" class="secondary author-only">Header color</button>
       <button id="bgColorBtn" class="secondary author-only">Background color</button>
-      <button id="configureBtn" class="secondary" hidden>Configure</button>
-      <button id="refreshBtn" class="secondary">Refresh data</button>
     </div>
   </header>
   <input type="file" id="logoPicker" accept="image/*" hidden />
 
-  <section id="configPanel" class="config-panel" hidden>
-    <div class="config-head"><h2>Configure Hub</h2><button id="closeConfig" class="icon-btn" aria-label="Close configuration">×</button></div>
-    <p class="help">Select the worksheet containing your dashboard directory. The worksheet must expose the directory fields as a text table.</p>
-    <label for="worksheetSelect">Directory worksheet</label>
-    <div class="config-row"><select id="worksheetSelect"></select><button id="saveWorksheetBtn">Use worksheet</button></div>
-    <div id="configMessage" class="message" role="status"></div>
-    <p class="help small">Dashboard images are added here by the workbook author and saved in workbook extension settings. For this POC, images are resized and stored as compact data URLs. Use a hosted image service for production-scale libraries.</p>
-  </section>
+
 
   <nav id="sectorTabs" class="sector-tabs" aria-label="Dashboard sectors"></nav>
   <section id="summaryBox" class="summary-box hdr-master" data-label="Summary" hidden>

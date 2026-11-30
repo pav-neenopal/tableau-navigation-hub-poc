@@ -141,11 +141,10 @@ async function saveManual(){
 async function addDashboard(){
   if(!isAuthoring) return;
   try{
-    const opts={width:680,height:740};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({session:state.session,statuses:[...new Set(state.rows.map(r=>r.Status))]}),opts);
+    const opts={width:560,height:720};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({statuses:[...new Set(state.rows.map(r=>r.Status))],categories:[...new Set(state.rows.map(r=>r['Dashboard Category']))],tabs:[...new Set(state.rows.map(r=>r['Dashboard Tab Name']))]}),opts);
     const r=JSON.parse(res||'{}');
-    if(r.session!==undefined) state.session=r.session;
-    if(r.item){state.manual.push(Object.assign({manualId:'m'+Date.now()},r.item));await saveManual();rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards';}
+    if(r.item){const img=r.item.image;delete r.item.image;state.manual.push(Object.assign({manualId:'m'+Date.now()},r.item));await saveManual();if(img){state.images[r.item['Dashboard Link']]=img;await saveImages();}rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards';}
   }catch(e){console.warn('Add dashboard dialog closed or failed:',e);}
 }
 function normalizeStatus(s){ return norm(s)||'No status'; }
@@ -206,36 +205,6 @@ function cardHtml(r){
   const status=r.Status;
   return `<article class="dashboard-card" style="${cs.bg?'background:'+escapeHtml(cs.bg):''}"><a class="preview" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span class="plus">＋</span><span>Add dashboard image</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-format="${escapeHtml(link)}">Format</button><button data-image="${escapeHtml(link)}">${img?'Replace image':'Add image'}</button>${img?`<button data-remove-image="${escapeHtml(link)}">Remove</button>`:''}${r.manualId?`<button data-del="${escapeHtml(r.manualId)}">Delete</button>`:''}</div>`:''}</article>`;
 }
-function showConfig(){ $('configPanel').hidden=false; if(window.tableau?.extensions?.dashboardContent) loadWorksheetList(); }
-function setMessage(s){$('configMessage').textContent=s;}
-async function loadWorksheetData(name){
-  const dash=tableau.extensions.dashboardContent.dashboard;
-  const ws=dash.worksheets.find(w=>w.name===name);
-  if(!ws) throw new Error('Worksheet not found: '+name);
-  $('dataState').textContent='Reading '+name+'…';
-  let data; const errs=[]; const t0=Date.now();
-  const tick=setInterval(()=>{ if($('dataState').textContent.startsWith('[build 6]')) $('dataState').textContent=$('dataState').textContent.replace(/ \(\d+s\)$/,'')+' ('+Math.round((Date.now()-t0)/1000)+'s)'; },1000);
-  const methods=[
-    ['summary data', async()=>T(ws.getSummaryDataAsync({ignoreSelection:true}),8000,'summary')],
-    ['data source logical table', async()=>{const ds=(await T(ws.getDataSourcesAsync(),8000,'getDataSources'))[0];const lts=await T(ds.getLogicalTablesAsync(),8000,'getLogicalTables');return T(ds.getLogicalTableDataAsync(lts[0].id,{maxRows:1000}),8000,'logicalTableData');}],
-    ['underlying table', async()=>{const tb=await T(ws.getUnderlyingTablesAsync(),8000,'getUnderlyingTables');return T(ws.getUnderlyingTableDataAsync(tb[0].id,{maxRows:1000}),8000,'underlyingData');}]
-  ];
-  for(const [label,fn] of methods){
-    try{ $('dataState').textContent='[build 6] Reading '+name+' via '+label+'…'; data=await fn(); if(data&&data.data){ break; } }
-    catch(e){ errs.push(label+': '+e.message); console.error(label,e); }
-  }
-  clearInterval(tick);
-  if(!data) throw new Error('All read methods failed: '+errs.join(' | '));
-  state.sheetRows=tableRows(data);rebuildRows();state.worksheetName=name;render();$('dataState').textContent=`${state.rows.length} dashboards • ${name}`;
-}
-async function loadWorksheetList(){
-  const select=$('worksheetSelect'); select.innerHTML='';
-  const ws=tableau.extensions.dashboardContent.dashboard.worksheets;
-  ws.forEach(w=>{const o=document.createElement('option');o.value=w.name;o.textContent=w.name;select.appendChild(o);});
-  if(!ws.length) setMessage('No worksheets found on this dashboard. Drag your directory worksheet onto the dashboard (it can be floating and tiny), then click Configure again.');
-  else setMessage('');
-  if(state.worksheetName) select.value=state.worksheetName;
-}
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
   try{
@@ -245,13 +214,9 @@ async function initTableau(){
     try{state.manual=JSON.parse(tableau.extensions.settings.get('hub.manual')||'[]');}catch(e){}
     try{state.cardStyles=JSON.parse(tableau.extensions.settings.get('hub.cards')||'{}');}catch(e){}
     applyTheme();
-    state.worksheetName=tableau.extensions.settings.get('hub.worksheet')||'';
     isAuthoring=tableau.extensions.environment.mode==='authoring';
     document.body.classList.toggle('viewer',!isAuthoring);
-    $('configureBtn').hidden=!isAuthoring;
-    await loadWorksheetList();
-    if(state.worksheetName) await loadWorksheetData(state.worksheetName);
-    else {rebuildRows();render();$('dataState').textContent=state.rows.length?state.rows.length+' dashboards':(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.');}
+    {rebuildRows();render();$('dataState').textContent=state.rows.length?state.rows.length+' dashboards':(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.');}
   }catch(e){console.error(e);$('dataState').textContent='Tableau initialization failed: '+e.message;}
 }
 async function saveImages(){
@@ -272,7 +237,6 @@ async function compressImage(file){
   const ctx=canvas.getContext('2d');ctx.drawImage(img,sx,sy,sw,sh,0,0,640,360);return canvas.toDataURL('image/jpeg',0.78);
 }
 async function removeImage(link){delete state.images[link];try{await saveImages();render();}catch(e){alert('Could not save image settings: '+e.message);}}
-$('configureBtn').addEventListener('click',showConfig);
 $('editTitleBtn').addEventListener('click',editTitle);
 $('addDashBtn').addEventListener('click',addDashboard);
 $('editDescBtn').addEventListener('click',editDesc);
@@ -284,40 +248,9 @@ $('logoPicker').addEventListener('change',e=>logoFromFile(e.target.files&&e.targ
 $('logoRemoveBtn').addEventListener('click',()=>{state.theme.logo=Object.assign({},state.theme.logo,{src:''});applyTheme();persist();});
 $('headerColorBtn').addEventListener('click',()=>editColor('headerBg','Header color','#ffffff'));
 $('bgColorBtn').addEventListener('click',()=>editColor('pageBg','Page background color','#f5f7fa'));
-$('closeConfig').addEventListener('click',()=>$('configPanel').hidden=true);
-$('saveWorksheetBtn').addEventListener('click',async()=>{
-  const name=$('worksheetSelect').value;if(!name)return;
-  try{await loadWorksheetData(name);tableau.extensions.settings.set('hub.worksheet',name);await tableau.extensions.settings.saveAsync();setMessage('Worksheet saved to this workbook.');}
-  catch(e){setMessage(e.message);console.error(e);}
-});
-$('refreshBtn').addEventListener('click',async()=>{try{await loadWorksheetList();if(state.worksheetName)await loadWorksheetData(state.worksheetName);else showConfig();}catch(e){$('dataState').textContent=e.message;}});
 $('summaryBox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='summaryLayoutBtn')return editSummary();
   const k=b.dataset.sum;if(k==='size')editTile();else if(k==='tileTitle')editTextStyle('tileTitle','Tile title text');else if(k==='tileNum')editTextStyle('tileNum','Tile number text');});
 $('imagePicker').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||!state.pendingImageLink)return;if(file.size>12*1024*1024){alert('Choose an image smaller than 12 MB.');return;}try{state.images[state.pendingImageLink]=await compressImage(file);await saveImages();render();}catch(err){alert('Image could not be saved. Try a smaller JPG or PNG. '+err.message);}});
 initTableau();
 
-(function(){
-  const pre=document.createElement('pre');pre.id='diag';pre.style.cssText='font-size:11px;white-space:pre-wrap;background:#f5f5f5;padding:8px;margin-top:8px;max-height:260px;overflow:auto';
-  const btn=document.createElement('button');btn.textContent='Run diagnostics';btn.className='secondary';btn.style.marginTop='8px';
-  $('configPanel').appendChild(btn);$('configPanel').appendChild(pre);
-  const log=s=>{pre.textContent+=s+'\n';};
-  btn.addEventListener('click',async()=>{
-    pre.textContent='';const t0=Date.now();const el=()=>'['+Math.round((Date.now()-t0)/1000)+'s] ';
-    try{
-      const ext=tableau.extensions;log(el()+'mode='+ext.environment.mode+' tableau='+ext.environment.tableauVersion+' apiVersion='+ext.environment.apiVersion+' context='+ext.environment.context);
-      const dash=ext.dashboardContent.dashboard;log(el()+'worksheets: '+dash.worksheets.map(w=>w.name).join(', '));
-      const ws=dash.worksheets.find(w=>w.name===$('worksheetSelect').value)||dash.worksheets[0];log(el()+'using '+ws.name);
-      const steps=[
-        ['getDataSourcesAsync',async()=>{const d=await T(ws.getDataSourcesAsync(),8000,'x');window._ds=d;return d.map(x=>x.name).join(', ');}],
-        ['getLogicalTablesAsync',async()=>{const l=await T(window._ds[0].getLogicalTablesAsync(),8000,'x');window._lt=l;return l.map(x=>x.caption+'#'+x.id).join(', ');}],
-        ['getLogicalTableDataAsync',async()=>{const d=await T(window._ds[0].getLogicalTableDataAsync(window._lt[0].id,{maxRows:5}),8000,'x');return 'cols='+d.columns.map(c=>c.fieldName).join('|')+' rows='+d.data.length;}],
-        ['getSummaryDataAsync',async()=>{const d=await T(ws.getSummaryDataAsync({ignoreSelection:true}),8000,'x');return 'cols='+d.columns.map(c=>c.fieldName).join('|')+' rows='+d.data.length;}],
-        ['getUnderlyingTablesAsync',async()=>{const t=await T(ws.getUnderlyingTablesAsync(),8000,'x');window._ut=t;return t.map(x=>x.caption+'#'+x.id).join(', ');}],
-        ['getUnderlyingTableDataAsync',async()=>{const d=await T(ws.getUnderlyingTableDataAsync(window._ut[0].id,{maxRows:5}),8000,'x');return 'cols='+d.columns.map(c=>c.fieldName).join('|')+' rows='+d.data.length;}]
-      ];
-      for(const [n,f] of steps){try{log(el()+n+' ... ');log('   OK: '+await f());}catch(e){log('   FAIL: '+e.message);}}
-      log(el()+'done');
-    }catch(e){log('ERROR: '+e.message);}
-  });
-})();

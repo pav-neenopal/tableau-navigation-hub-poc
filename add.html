@@ -3,39 +3,29 @@
 <script src="tableau.extensions.1.latest.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1f2937;background:#f4f6f9}
-.wrap{display:flex;flex-direction:column;height:100vh}.head{padding:14px 18px;background:#fff;border-bottom:1px solid #e3e7ed;display:flex;justify-content:space-between;align-items:center}
-.head h2{margin:0;font-size:16px}.body{flex:1;overflow:auto;padding:14px 18px}
-.card{background:#fff;border:1px solid #e3e7ed;border-radius:10px;padding:12px 14px;margin-bottom:12px}
-.card h3{margin:0 0 10px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b7686}
+.wrap{display:flex;flex-direction:column;height:100vh}.head{padding:14px 18px;background:#fff;border-bottom:1px solid #e3e7ed}.head h2{margin:0;font-size:16px}
+.body{flex:1;overflow:auto;padding:14px 18px}.card{background:#fff;border:1px solid #e3e7ed;border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .field{margin-bottom:10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 label{display:block;font-size:12px;font-weight:600;color:#3b4656;margin-bottom:4px}
 input,textarea{width:100%;padding:8px 9px;border:1px solid #d0d5dd;border-radius:7px;font:inherit;background:#fff}
 .foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:#fff;border-top:1px solid #e3e7ed}
 button{padding:8px 16px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;cursor:pointer;font:inherit;font-weight:600;color:#344054}
-button.primary{background:#27364b;color:#fff;border-color:#27364b}button:disabled{opacity:.45;cursor:not-allowed}
-.link{border:0;background:none;color:#2f80ed;padding:0;font-weight:500}
+button.primary{background:#27364b;color:#fff;border-color:#27364b}
 .err{color:#b42318;background:#fef3f2;border:1px solid #fecdca;border-radius:7px;padding:8px 10px;margin-bottom:10px}
-#tree{max-height:260px;overflow:auto;border:1px solid #e3e7ed;border-radius:8px;padding:6px 10px;background:#fff}
-details{margin-left:14px}#tree>details{margin-left:0}summary{cursor:pointer;padding:3px 0}
-.v{display:flex;align-items:center;gap:6px;margin:2px 0 2px 16px;font-weight:400;cursor:pointer}.v input{width:auto}
-.note{color:#6b7686;font-size:12px;margin:0 0 10px}
+.hint{color:#6b7686;font-size:12px;margin-top:3px}#prev{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;margin-top:8px;border:1px solid #e3e7ed}
 </style></head><body><div class="wrap">
-<div class="head"><h2>Add dashboard</h2><button class="link" id="signout" hidden>Sign out</button></div>
+<div class="head"><h2>Add dashboard</h2></div>
 <div class="body">
  <div id="err" class="err" hidden></div>
- <div id="signin" class="card" hidden><h3>Sign in to Tableau Cloud</h3>
-  <p class="note">Use a personal access token (Account settings). It is kept only in memory while you edit and is never saved in the workbook.</p>
-  <div class="field"><label>Tableau Cloud URL</label><input id="server" placeholder="https://10ax.online.tableau.com"></div>
-  <div class="field"><label>Site name</label><input id="site" placeholder="mysite"></div>
-  <div class="grid"><div class="field"><label>Token name</label><input id="patName"></div><div class="field"><label>Token secret</label><input id="patSecret" type="password" autocomplete="off"></div></div>
-  <button class="primary" id="signinBtn">Sign in</button></div>
- <div id="browse" hidden>
-  <div class="card"><h3>Select a dashboard</h3><div id="tree">Loading…</div></div>
-  <div class="card"><h3>Details</h3>
-   <div class="grid"><div class="field"><label>Dashboard name</label><input id="fName"></div><div class="field"><label>Tab (sector)</label><input id="fTab"></div></div>
-   <div class="grid"><div class="field"><label>Category</label><input id="fCat"></div><div class="field"><label>Status</label><input id="fStatus" list="statusList"><datalist id="statusList"></datalist></div></div>
-   <div class="field"><label>Description</label><textarea id="fDesc" rows="2"></textarea></div></div>
+ <div class="card">
+  <div class="field"><label>Dashboard link *</label><input id="fLink" placeholder="https://…online.tableau.com/#/site/…/views/Workbook/Dashboard"><div class="hint">Open the dashboard in Tableau and copy the address bar link, or use Share &gt; Copy link.</div></div>
+  <div class="field"><label>Dashboard name *</label><input id="fName"></div>
+  <div class="grid"><div class="field"><label>Tab (sector)</label><input id="fTab" list="tabList" placeholder="Dashboards"><datalist id="tabList"></datalist></div>
+  <div class="field"><label>Category</label><input id="fCat" list="catList" placeholder="General"><datalist id="catList"></datalist></div></div>
+  <div class="field"><label>Status</label><input id="fStatus" list="statusList" placeholder="Live"><datalist id="statusList"></datalist></div>
+  <div class="field"><label>Description</label><textarea id="fDesc" rows="2"></textarea></div>
+  <div class="field"><label>Image</label><input id="fImg" type="file" accept="image/*"><img id="prev" alt="" hidden></div>
  </div>
 </div>
-<div class="foot"><button id="cancel">Close</button><button class="primary" id="add" disabled hidden>Add dashboard</button></div>
+<div class="foot"><button id="cancel">Cancel</button><button class="primary" id="add">Add dashboard</button></div>
 </div><script src="add.js"></script></body></html>
