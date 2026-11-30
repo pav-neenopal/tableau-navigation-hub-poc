@@ -47,3 +47,6 @@ body:not(.viewer) .hdr-box:has(.hdr-box:hover)>.hdr-tools{display:none}
 body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover)){outline:2px dashed #f2994a;outline-offset:-2px}
 body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover))::before{content:attr(data-label);position:absolute;top:0;left:0;font-size:10px;font-weight:700;color:#fff;background:#f2994a;padding:1px 6px;border-radius:0 0 4px 0;z-index:5;pointer-events:none}
 body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover))>.hdr-tools{display:flex}
+
+.dashboard-card[draggable=true]{cursor:grab}.dashboard-card.dragging{opacity:.4}
+section.drop-over{outline:2px dashed #2f80ed;outline-offset:4px;border-radius:8px;background:#2f80ed0d}

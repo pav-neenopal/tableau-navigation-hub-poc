@@ -7,22 +7,23 @@
 .body{flex:1;overflow:auto;padding:14px 18px}.card{background:#fff;border:1px solid #e3e7ed;border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .field{margin-bottom:10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 label{display:block;font-size:12px;font-weight:600;color:#3b4656;margin-bottom:4px}
-input,textarea{width:100%;padding:8px 9px;border:1px solid #d0d5dd;border-radius:7px;font:inherit;background:#fff}
+select,input,textarea{width:100%;padding:8px 9px;border:1px solid #d0d5dd;border-radius:7px;font:inherit;background:#fff}
 .foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:#fff;border-top:1px solid #e3e7ed}
 button{padding:8px 16px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;cursor:pointer;font:inherit;font-weight:600;color:#344054}
 button.primary{background:#27364b;color:#fff;border-color:#27364b}
 .err{color:#b42318;background:#fef3f2;border:1px solid #fecdca;border-radius:7px;padding:8px 10px;margin-bottom:10px}
 .hint{color:#6b7686;font-size:12px;margin-top:3px}#prev{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;margin-top:8px;border:1px solid #e3e7ed}
 </style></head><body><div class="wrap">
-<div class="head"><h2>Add dashboard</h2></div>
+<div class="head"><h2 id="title">Add dashboard</h2></div>
 <div class="body">
  <div id="err" class="err" hidden></div>
  <div class="card">
   <div class="field"><label>Dashboard link *</label><input id="fLink" placeholder="https://…online.tableau.com/#/site/…/views/Workbook/Dashboard"><div class="hint">Open the dashboard in Tableau and copy the address bar link, or use Share &gt; Copy link.</div></div>
   <div class="field"><label>Dashboard name *</label><input id="fName"></div>
-  <div class="grid"><div class="field"><label>Tab (sector)</label><input id="fTab" list="tabList" placeholder="Dashboards"><datalist id="tabList"></datalist></div>
-  <div class="field"><label>Category</label><input id="fCat" list="catList" placeholder="General"><datalist id="catList"></datalist></div></div>
-  <div class="field"><label>Status</label><input id="fStatus" list="statusList" placeholder="Live"><datalist id="statusList"></datalist></div>
+  <div class="grid">
+   <div class="field"><label>Tab (sector)</label><select id="sTab"></select><input id="nTab" placeholder="New tab name" hidden></div>
+   <div class="field"><label>Category</label><select id="sCat"></select><input id="nCat" placeholder="New category" hidden></div></div>
+  <div class="field"><label>Status</label><select id="sStatus"></select><input id="nStatus" placeholder="New status" hidden></div>
   <div class="field"><label>Description</label><textarea id="fDesc" rows="2"></textarea></div>
   <div class="field"><label>Image</label><input id="fImg" type="file" accept="image/*"><img id="prev" alt="" hidden></div>
  </div>

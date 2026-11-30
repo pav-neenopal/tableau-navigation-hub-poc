@@ -3,9 +3,27 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 let image='';
 const err=m=>{$('err').textContent=m||'';$('err').hidden=!m;};
-const fill=(id,arr)=>{$(id).innerHTML=(arr||[]).filter(Boolean).map(s=>'<option value="'+esc(s)+'">').join('');};
+function combo(key,list,current,seed){
+  const s=$('s'+key),n=$('n'+key);
+  let opts=[...new Set((list||[]).filter(Boolean))];
+  if(current&&!opts.includes(current))opts.push(current);
+  if(!opts.length&&seed)opts=seed;
+  s.innerHTML=opts.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'<option value="__new__">＋ New…</option>';
+  s.value=current&&opts.includes(current)?current:(opts[0]||'__new__');
+  const sync=()=>{n.hidden=s.value!=='__new__';};
+  s.onchange=()=>{sync();if(!n.hidden)n.focus();};sync();
+}
+const val=key=>{const s=$('s'+key);return s.value==='__new__'?$('n'+key).value.trim():s.value;};
 tableau.extensions.initializeDialogAsync().then(op=>{
-  const P=JSON.parse(op);fill('statusList',P.statuses);fill('catList',P.categories);fill('tabList',P.tabs);
+  const P=JSON.parse(op),E=P.edit;
+  combo('Tab',P.tabs,E?E['Dashboard Tab Name']:P.activeTab);
+  combo('Cat',P.categories,E?E['Dashboard Category']:'');
+  combo('Status',P.statuses,E?E.Status:'',['Live','Development','Review']);
+  if(E){
+    $('title').textContent='Edit dashboard';$('add').textContent='Save changes';
+    $('fLink').value=E['Dashboard Link'];$('fName').value=E['Dashboard Name'];$('fDesc').value=E.Description||'';
+    if(P.image){$('prev').src=P.image;$('prev').hidden=false;}
+  }
   $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
   $('fLink').addEventListener('input',()=>{
     if($('fName').value.trim())return;
@@ -28,6 +46,6 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     err('');const link=$('fLink').value.trim(),name=$('fName').value.trim();
     if(!/^https?:\/\//i.test(link))return err('Enter the dashboard link, starting with https://');
     if(!name)return err('Enter a dashboard name.');
-    tableau.extensions.ui.closeDialog(JSON.stringify({item:{'Dashboard Tab Name':$('fTab').value.trim()||'Dashboards','Dashboard Category':$('fCat').value.trim()||'General','Dashboard Name':name,'Dashboard Link':link,Status:$('fStatus').value.trim()||'No status',Description:$('fDesc').value.trim(),image}}));
+    tableau.extensions.ui.closeDialog(JSON.stringify({item:{'Dashboard Tab Name':val('Tab')||'Dashboards','Dashboard Category':val('Cat')||'General','Dashboard Name':name,'Dashboard Link':link,Status:val('Status')||'No status',Description:$('fDesc').value.trim(),image}}));
   };
 });
