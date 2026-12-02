@@ -5,7 +5,7 @@ const state = { rows: [], sectors: [], activeSector: '', status: 'All', workshee
 let isAuthoring=false;
 document.body.classList.add('viewer');
 const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:''};
-state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.api=null;state.perm={enabled:false,sheet:''};state.permMap=null;state.showAll=false;
+state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.search={};state.lastTab=null;state.listMode=false;state.link=null;state.iid='';state.skipDetect=false;state.cols=4;state.api=null;state.perm={enabled:false,sheet:''};state.permMap=null;state.showAll=false;
 function styleStr(s){s=s||{};const p=[];if(s.color)p.push('color:'+s.color);if(s.font)p.push('font-family:'+s.font);if(s.size)p.push('font-size:'+s.size+'px');return escapeHtml(p.join(';'));}
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
@@ -26,6 +26,7 @@ function applyTheme(){
   s.bg?r.setProperty('--summary-bg',s.bg):r.removeProperty('--summary-bg');
   t.headerBg?r.setProperty('--header-bg',t.headerBg):r.removeProperty('--header-bg');
   t.pageBg?r.setProperty('--page-bg',t.pageBg):r.removeProperty('--page-bg');
+  $('perRowSel').value=String((t.layout&&t.layout.perRow)||'');
 }
 async function saveTheme(){
   if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
@@ -138,7 +139,7 @@ async function saveAll(){
   if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
   const s=tableau.extensions.settings;
   s.set('hub.manual',JSON.stringify(state.manual));s.set('hub.images',JSON.stringify(state.images));s.set('hub.cards',JSON.stringify(state.cardStyles));
-  await s.saveAsync();
+  await s.saveAsync();regWrite();
 }
 async function saveManual(){return saveAll();}
 async function moveCard(id,cat){
@@ -198,6 +199,7 @@ function render(){
   const sectors = [...new Set(state.rows.map(r=>r['Dashboard Tab Name']).filter(Boolean))];
   state.sectors = sectors;
   if(!sectors.includes(state.activeSector)) state.activeSector = sectors[0] || '';
+  if(state.lastTab!==state.activeSector){state.lastTab=state.activeSector;$('nameSearch').value=state.search[state.activeSector]||'';}
   $('sectorTabs').innerHTML = sectors.map(s=>`<button class="sector-tab ${s===state.activeSector?'active':''}" data-sector="${escapeHtml(s)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(s)}</button>`).join('')+'<button class="edit-btn author-only" data-edit-tabs title="Edit tab text">✎</button>';
   $('sectorTabs').querySelectorAll('[data-sector]').forEach(b=>b.addEventListener('click',()=>{state.activeSector=b.dataset.sector;render();}));
   const et=$('sectorTabs').querySelector('[data-edit-tabs]');if(et)et.addEventListener('click',()=>editTextStyle('tabs','Tab text'));
@@ -205,15 +207,16 @@ function render(){
   const statuses=[...new Set(secRows.map(r=>r.Status))];
   if(state.status!=='All'&&!statuses.includes(state.status)) state.status='All';
   $('statusFilter').innerHTML=['All',...statuses].map(s=>{const ac=accentFor(s==='All'?'__all':s),on=s===state.status;
-    return `<button class="filter-chip ${on?'active':''}" data-status="${escapeHtml(s)}" style="${escapeHtml(on?'background:'+ac+';border-color:'+ac+';color:#fff':'border-color:'+ac+';color:'+ac)}">${s==='All'?'All statuses':escapeHtml(s)}</button>`;}).join('')+'<button class="edit-btn author-only" data-edit-status title="Edit status colors">✎</button>';
+    return `<button class="filter-chip ${on?'active':''}" data-status="${escapeHtml(s)}" style="${escapeHtml(on?'background:'+ac+';border-color:'+ac+';color:#fff':'border-color:'+ac+';color:'+ac)}">${escapeHtml(s)}</button>`;}).join('')+'<button class="edit-btn author-only" data-edit-status title="Edit status colors">✎</button>';
   $('statusFilter').querySelectorAll('.filter-chip').forEach(b=>b.addEventListener('click',()=>{state.status=b.dataset.status;render();}));
   const es=$('statusFilter').querySelector('[data-edit-status]');if(es)es.addEventListener('click',editStatusColors);
-  renderSummary(secRows);
+  renderSummary(secRows);if(state.listMode)$('summaryBox').hidden=true;
   let rows=secRows;
   if(state.status!=='All') rows=rows.filter(r=>r.Status===state.status);
+  const q=(state.search[state.activeSector]||'').trim().toLowerCase();if(q)rows=rows.filter(r=>String(r['Dashboard Name']).toLowerCase().includes(q));
   const cats=groupBy(rows,'Dashboard Category');
   if(!rows.length){$('dashboardContent').innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
-  $('dashboardContent').innerHTML=Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="card-grid">${items.map(cardHtml).join('')}</div></section>`).join('');
+  $('dashboardContent').innerHTML=Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div>${state.listMode?listHtml(items):`<div class="card-grid" style="${gridStyle()}">${items.map(cardHtml).join('')}</div>`}</section>`).join('');
   $('dashboardContent').querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Category heading text')));
   $('dashboardContent').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
@@ -226,6 +229,7 @@ function render(){
       sec.addEventListener('drop',e=>{e.preventDefault();sec.classList.remove('drop-over');moveCard(e.dataTransfer.getData('text/plain'),sec.dataset.cat);});});
   }
   $('dashboardContent').querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone){delete state.images[gone['Dashboard Link']];delete state.cardStyles[gone['Dashboard Link']];}state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
+  $('dashboardContent').querySelectorAll('[data-span]').forEach(s=>s.addEventListener('change',async()=>{const l=s.dataset.span;state.cardStyles[l]=Object.assign({},state.cardStyles[l],{span:s.value});try{await saveAll();}catch(e){alert('Could not save: '+e.message);}render();}));
   $('dashboardContent').querySelectorAll('[data-format]').forEach(b=>b.addEventListener('click',()=>editCard(b.dataset.format)));
   $('dashboardContent').querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
   $('dashboardContent').querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
@@ -233,7 +237,7 @@ function render(){
 function cardHtml(r){
   const cs=state.cardStyles[r['Dashboard Link']]||{};const link=safeLink(r['Dashboard Link']); const img=imageFor(r); const title=r['Dashboard Name'];
   const status=r.Status;
-  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg):''}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button></div>`:''}</article>`;
+  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button><select data-span="${escapeHtml(link)}" title="Card width">${spanOpts(cs.span)}</select></div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -244,10 +248,12 @@ async function initTableau(){
     try{state.manual=JSON.parse(tableau.extensions.settings.get('hub.manual')||'[]');}catch(e){}
     try{state.cardStyles=JSON.parse(tableau.extensions.settings.get('hub.cards')||'{}');}catch(e){}
     try{state.api=JSON.parse(tableau.extensions.settings.get('hub.api')||'null');}catch(e){}
+    {const S=tableau.extensions.settings;state.listMode=S.get('hub.mode')==='list';state.iid=S.get('hub.iid')||'';state.skipDetect=!!S.get('hub.skip');try{state.link=JSON.parse(S.get('hub.link')||'null');}catch(e){}}
     try{Object.assign(state.perm,JSON.parse(tableau.extensions.settings.get('hub.perm')||'{}'));}catch(e){}
     applyTheme();
     isAuthoring=tableau.extensions.environment.mode==='authoring';
     document.body.classList.toggle('viewer',!isAuthoring);
+    await initLink();viewBtn();
     {rebuildRows();render();$('dataState').textContent=state.rows.length?state.rows.length+' dashboards':(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.');}
     if(state.perm.enabled)refreshPerms();
   }catch(e){console.error(e);$('dataState').textContent='Tableau initialization failed: '+e.message;}
@@ -318,5 +324,60 @@ async function editConnect(){
 }
 $('connectBtn').addEventListener('click',editConnect);
 $('permViewBtn').addEventListener('click',()=>{state.showAll=!state.showAll;permBtn();rebuildRows();render();});
+/* ---- layout helpers ---- */
+function colsNow(){const w=$('dashboardContent').clientWidth||900,p=state.theme.layout&&state.theme.layout.perRow;return p?Math.min(p,Math.max(1,Math.floor((w+15)/160))):Math.max(1,Math.floor((w+15)/245));}
+function gridStyle(){const w=$('dashboardContent').clientWidth||900,n=colsNow(),cw=(w-(n-1)*15)/n;state.cols=n;return 'grid-template-columns:repeat('+n+',minmax(0,1fr));--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';}
+function spanFor(cs){const n=colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
+function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
+function listHtml(items){return '<div class="hub-list">'+items.map(r=>{const l=escapeHtml(safeLink(r['Dashboard Link']));return `<a class="list-row" href="${l}" target="_blank" rel="noopener noreferrer"><span class="list-main"><span class="list-name">${escapeHtml(r['Dashboard Name'])}</span>${r.Description?`<span class="list-desc">${escapeHtml(r.Description)}</span>`:''}</span><span class="status ${statusClass(r.Status)}" style="${statusInline(r.Status)}">${escapeHtml(r.Status)}</span><span class="list-go">↗</span></a>`;}).join('')+'</div>';}
+function viewBtn(){$('viewToggleBtn').textContent=state.listMode?'View: List':'View: Cards';}
+$('nameSearch').addEventListener('input',e=>{state.search[state.activeSector]=e.target.value;render();});
+$('perRowSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{perRow:Number(e.target.value)||null});persist();render();});
+$('viewToggleBtn').addEventListener('click',async()=>{if(!isAuthoring)return;state.listMode=!state.listMode;viewBtn();try{const S=tableau.extensions.settings;S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(e){alert('Could not save: '+e.message);}render();});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(colsNow()!==state.cols)render();},150);});
+/* ---- detect another Navigation Hub in this workbook (shared via same-browser localStorage, authoring only) ---- */
+const REG='navhub.registry';
+function regRead(){try{return JSON.parse(localStorage.getItem(REG)||'null');}catch(e){return null;}}
+function wbName(){try{const d=tableau.extensions.dashboardContent.dashboard;return d.workbookName||(d.workbook&&d.workbook.name)||'';}catch(e){return '';}}
+function regWrite(){
+  if(!isAuthoring||state.link||!state.iid)return;
+  const rows=state.sheetRows.concat(state.manual);if(!rows.length)return;
+  try{localStorage.setItem(REG,JSON.stringify({iid:state.iid,wb:wbName(),title:state.theme.title.text||'Navigation Hub',updated:Date.now(),
+    rows:rows.map((r,i)=>Object.assign({},r,{manualId:r.manualId||'s'+i})),statusColors:state.theme.statusColors||{},
+    api:state.api&&state.api.connId?state.api:null,perm:state.perm}));}catch(e){}
+}
+function applyReg(reg){
+  state.manual=reg.rows.map(r=>Object.assign({},r));
+  state.theme.statusColors=reg.statusColors||{};
+  if(reg.api&&!state.api)state.api=reg.api;
+  if(reg.perm&&reg.perm.enabled)state.perm=Object.assign({},reg.perm);
+  state.listMode=true;state.link={iid:reg.iid,updated:reg.updated};
+}
+async function saveLink(){
+  const S=tableau.extensions.settings;
+  S.set('hub.manual',JSON.stringify(state.manual));S.set('hub.link',JSON.stringify(state.link));S.set('hub.mode','list');
+  S.set('hub.theme',JSON.stringify(state.theme));S.set('hub.perm',JSON.stringify(state.perm));if(state.api)S.set('hub.api',JSON.stringify(state.api));
+  await S.saveAsync();
+}
+async function initLink(){
+  if(!isAuthoring)return;
+  const S=tableau.extensions.settings;
+  if(!state.iid){state.iid='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);S.set('hub.iid',state.iid);try{await S.saveAsync();}catch(e){}}
+  const reg=regRead();
+  if(reg&&reg.iid!==state.iid){
+    if(state.link){   // already linked: pick up dashboards added to the first hub
+      if(reg.iid===state.link.iid&&reg.updated!==state.link.updated){applyReg(reg);try{await saveLink();}catch(e){console.warn(e);}}
+      return;
+    }
+    if(!state.sheetRows.concat(state.manual).length&&!state.skipDetect){
+      $('detectMsg').textContent='Navigation Hub detected in this workbook (“'+reg.title+'”, '+reg.rows.length+' dashboards). Show it here as a simple list?';
+      $('detectBar').hidden=false;
+      $('detectUse').onclick=async()=>{applyReg(reg);$('detectBar').hidden=true;try{await saveLink();}catch(e){alert('Could not save: '+e.message);}TAPI.reset();viewBtn();rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards';if(state.perm.enabled)refreshPerms();};
+      $('detectNo').onclick=async()=>{$('detectBar').hidden=true;try{S.set('hub.skip','1');await S.saveAsync();}catch(e){}};
+      return;
+    }
+  }
+  regWrite();
+}
 initTableau();
 

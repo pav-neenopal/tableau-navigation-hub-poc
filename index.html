@@ -25,12 +25,15 @@
       <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
       <button id="connectBtn" class="secondary author-only">Tableau connection</button>
       <button id="permViewBtn" class="secondary author-only" hidden></button>
+      <select id="perRowSel" class="secondary author-only" title="Cards per row"><option value="">Cards/row: Auto</option><option value="2">2 per row</option><option value="3">3 per row</option><option value="4">4 per row</option><option value="5">5 per row</option><option value="6">6 per row</option></select>
+      <button id="viewToggleBtn" class="secondary author-only"></button>
       <button id="headerLayoutBtn" class="secondary author-only">Header layout</button>
       <button id="headerColorBtn" class="secondary author-only">Header color</button>
       <button id="bgColorBtn" class="secondary author-only">Background color</button>
     </div>
   </header>
   <input type="file" id="logoPicker" accept="image/*" hidden />
+  <div id="detectBar" class="detect-bar author-only" hidden><span id="detectMsg"></span><button id="detectUse">Use as simple list</button><button id="detectNo" class="secondary">Dismiss</button></div>
 
 
 
@@ -39,7 +42,7 @@
     <div id="summaryTiles" class="summary-tiles"></div>
     <span class="hdr-tools author-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
   </section>
-  <div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div>
+  <div class="filter-bar"><input id="nameSearch" type="search" placeholder="Search dashboards by name…" aria-label="Search dashboards"><div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div></div>
   <main id="dashboardContent"><div class="loading">Connect a Tableau worksheet to load dashboard records.</div></main>
   <footer><span>Navigation Hub POC</span><span id="dataState">Waiting for Tableau…</span></footer>
   <input id="imagePicker" type="file" accept="image/png,image/jpeg,image/webp" hidden />
