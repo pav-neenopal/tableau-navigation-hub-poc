@@ -15,12 +15,11 @@ button.primary{background:#27364b;color:#fff;border-color:#27364b}#msg{margin-to
 </style></head><body><div class="wrap">
 <div class="head"><h2>Tableau connection</h2></div>
 <div class="body">
- <div class="card"><h3>API (Personal Access Token)</h3>
+ <div class="card"><h3>Tableau connection (Personal Access Token)</h3>
   <div class="field"><label>Server URL</label><input type="text" id="server" placeholder="https://10ax.online.tableau.com"></div>
   <div class="field"><label>Site content URL</label><input type="text" id="site" placeholder="mysite (blank for Default site)"></div>
   <div class="field"><label>PAT name</label><input type="text" id="pat"></div>
   <div class="field"><label>PAT secret</label><input type="password" id="secret" autocomplete="off"></div>
-  <div class="field"><label>CORS proxy (testing only)</label><input type="text" id="proxy"></div>
   <div class="field"><label>REST API version</label><input type="text" id="ver"></div>
   <button id="test">Test sign-in</button><div id="msg"></div>
   <div class="hint">The secret is stored in the workbook's extension settings, readable by anyone who can open the extension. Use a dedicated, read-only-capable admin PAT.</div>

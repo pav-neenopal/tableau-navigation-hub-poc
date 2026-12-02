@@ -1,8 +1,12 @@
 'use strict';
 /* Tableau REST helper (PAT auth, optional CORS proxy) */
+/* >>> Set this once to your deployed Worker URL. Leave as-is to call Tableau via the public CORS proxy (testing). */
+const PROXY_URL='https://YOUR-WORKER.workers.dev';
+const DIRECT_PROXY='https://cors-anywhere.herokuapp.com/';
 const TAPI=(()=>{
+  const viaProxy=c=>!c.direct&&PROXY_URL&&!/YOUR-WORKER/.test(PROXY_URL);
   let sess=null;const perms=new Map();
-  const base=c=>(c.proxy?c.proxy.replace(/\/*$/,'/'):'')+c.server.replace(/\/+$/,'')+'/api/'+(c.version||'3.22');
+  const base=c=>(c.direct?'':DIRECT_PROXY)+c.server.replace(/\/+$/,'')+'/api/'+(c.version||'3.22');
   async function call(c,path,body){
     const h={Accept:'application/json','X-Requested-With':'XMLHttpRequest'};
     if(body)h['Content-Type']='application/json';
@@ -29,6 +33,7 @@ const TAPI=(()=>{
   }
   /* project > (sub-projects) > workbook > view tree */
   async function tree(c){
+    if(viaProxy(c))return remote(c,'/tree');
     const views=await listViews(c);
     const [pr,wb]=await Promise.all([pages(c,'/projects',j=>j.projects&&j.projects.project),pages(c,'/workbooks',j=>j.workbooks&&j.workbooks.workbook)]);
     const P=new Map(pr.map(p=>[p.id,{id:p.id,name:p.name,parent:p.parentProjectId,kids:[],wbs:[]}])),W=new Map(wb.map(w=>[w.id,{name:w.name,project:w.project&&w.project.id,views:[]}]));
@@ -39,7 +44,12 @@ const TAPI=(()=>{
     const sort=a=>{a.sort(nm);a.forEach(p=>{sort(p.kids);p.wbs.sort(nm);p.wbs.forEach(w=>w.views.sort(nm));});};sort(roots);
     return {roots,views};
   }
+  async function remote(c,path,body){
+    const r=await fetch(PROXY_URL.replace(/\/+$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({server:c.server,site:c.site||'',patName:c.patName,patSecret:c.patSecret,version:c.version},body||{}))});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
+  }
   async function listViews(c){
+    if(viaProxy(c))return (await remote(c,'/tree')).views;
     if(!sess)await signIn(c);
     if(sess.views)return sess.views;
     const out=await pages(c,'/views',j=>j.views&&j.views.view);
@@ -51,6 +61,7 @@ const TAPI=(()=>{
   const dec=s=>{try{return decodeURIComponent(s);}catch(e){return s;}};
   /* returns Map(link -> true/false). Non-Tableau links => true; Tableau links not found on site => false */
   async function check(c,username,links){
+    if(viaProxy(c))return new Map(Object.entries((await remote(c,'/check',{username,links})).allowed));
     const views=await listViews(c),by=new Map(views.map(v=>[v.contentUrl.toLowerCase(),v]));
     const sid='/sites/'+sess.siteId;
     const u=(((await req(c,sid+'/users?filter=name:eq:'+encodeURIComponent(username))).users||{}).user||[])[0];
@@ -71,5 +82,5 @@ const TAPI=(()=>{
       out.set(l,uA!==null?uA:(gA&&!gD));}));
     return out;
   }
-  return {signIn,listViews,tree,check,reset:()=>{sess=null;perms.clear();}};
+  return {viaProxy,signIn,listViews,tree,check,reset:()=>{sess=null;perms.clear();}};
 })();
