@@ -1,7 +1,7 @@
 'use strict';
 /* Tableau REST helper (PAT auth, optional CORS proxy) */
 /* >>> Set this once to your deployed Worker URL. Leave as-is to call Tableau via the public CORS proxy (testing). */
-const PROXY_URL='https://YOUR-WORKER.workers.dev';
+const PROXY_URL='https://navigation-worker-0007.pavankumarpulipaka224.workers.dev';
 const DIRECT_PROXY='https://cors-anywhere.herokuapp.com/';
 const TAPI=(()=>{
   const viaProxy=c=>!c.direct&&PROXY_URL&&!/YOUR-WORKER/.test(PROXY_URL);
