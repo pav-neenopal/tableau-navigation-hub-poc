@@ -22,14 +22,29 @@ const TAPI=(()=>{
     if(!sess)await signIn(c);
     try{return await call(c,path);}catch(e){if(e.status===401){await signIn(c);return call(c,path);}throw e;}
   }
+  async function pages(c,path,get){
+    let p=1,out=[],tot=0;
+    do{const j=await req(c,'/sites/'+sess.siteId+path+'?pageSize=1000&pageNumber='+p);const a=get(j)||[];out=out.concat(a);tot=+(j.pagination&&j.pagination.totalAvailable)||0;p++;if(!a.length)break;}while(out.length<tot);
+    return out;
+  }
+  /* project > (sub-projects) > workbook > view tree */
+  async function tree(c){
+    const views=await listViews(c);
+    const [pr,wb]=await Promise.all([pages(c,'/projects',j=>j.projects&&j.projects.project),pages(c,'/workbooks',j=>j.workbooks&&j.workbooks.workbook)]);
+    const P=new Map(pr.map(p=>[p.id,{id:p.id,name:p.name,parent:p.parentProjectId,kids:[],wbs:[]}])),W=new Map(wb.map(w=>[w.id,{name:w.name,project:w.project&&w.project.id,views:[]}]));
+    views.forEach(v=>{const w=W.get(v.wb);if(w)w.views.push(v);});
+    const roots=[],nm=(a,b)=>a.name.localeCompare(b.name);
+    P.forEach(p=>(P.get(p.parent)?P.get(p.parent).kids:roots).push(p));
+    W.forEach(w=>{const p=P.get(w.project);if(p)p.wbs.push(w);});
+    const sort=a=>{a.sort(nm);a.forEach(p=>{sort(p.kids);p.wbs.sort(nm);p.wbs.forEach(w=>w.views.sort(nm));});};sort(roots);
+    return {roots,views};
+  }
   async function listViews(c){
     if(!sess)await signIn(c);
     if(sess.views)return sess.views;
-    let page=1,out=[],total=0;
-    do{const j=await req(c,'/sites/'+sess.siteId+'/views?pageSize=1000&pageNumber='+page);
-      const a=(j.views&&j.views.view)||[];out=out.concat(a);total=+(j.pagination&&j.pagination.totalAvailable)||0;page++;if(!a.length)break;}while(out.length<total);
+    const out=await pages(c,'/views',j=>j.views&&j.views.view);
     const root=c.server.replace(/\/+$/,'');
-    sess.views=out.map(v=>({id:v.id,name:v.name,contentUrl:v.contentUrl,owner:v.owner&&v.owner.id,label:v.contentUrl.replace('/sheets/',' › '),
+    sess.views=out.map(v=>({id:v.id,name:v.name,contentUrl:v.contentUrl,owner:v.owner&&v.owner.id,wb:v.workbook&&v.workbook.id,label:v.contentUrl.replace('/sheets/',' › '),
       link:root+'/#/'+(sess.siteUrl?'site/'+sess.siteUrl+'/':'')+'views/'+v.contentUrl.replace('/sheets/','/')})).sort((a,b)=>a.label.localeCompare(b.label));
     return sess.views;
   }
@@ -56,5 +71,5 @@ const TAPI=(()=>{
       out.set(l,uA!==null?uA:(gA&&!gD));}));
     return out;
   }
-  return {signIn,listViews,check,reset:()=>{sess=null;perms.clear();}};
+  return {signIn,listViews,tree,check,reset:()=>{sess=null;perms.clear();}};
 })();

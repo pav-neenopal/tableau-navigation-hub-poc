@@ -13,11 +13,12 @@ button{padding:8px 16px;border-radius:7px;border:1px solid #d0d5dd;background:#f
 button.primary{background:#27364b;color:#fff;border-color:#27364b}
 .err{color:#b42318;background:#fef3f2;border:1px solid #fecdca;border-radius:7px;padding:8px 10px;margin-bottom:10px}
 .hint{color:#6b7686;font-size:12px;margin-top:3px}#prev{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;margin-top:8px;border:1px solid #e3e7ed}
+#tree{max-height:230px;overflow:auto;border:1px solid #d0d5dd;border-radius:7px;background:#fff;padding:4px;margin-top:6px}#tree summary{cursor:pointer;padding:3px 4px;font-weight:600}#tree .ind{margin-left:14px}#tree .v{padding:3px 6px 3px 20px;cursor:pointer;border-radius:5px}#tree .v:hover{background:#eef2f7}#tree .v.sel{background:#27364b;color:#fff}
 </style></head><body><div class="wrap">
 <div class="head"><h2 id="title">Add dashboard</h2></div>
 <div class="body">
  <div id="err" class="err" hidden></div>
- <div class="card" id="tbl" hidden><label>Pick from Tableau (or paste a link below)</label><input id="q" placeholder="Search views…"><select id="vsel" size="6" style="margin-top:6px"></select><div class="hint" id="tmsg">Loading…</div></div>
+ <div class="card" id="tbl" hidden><label>Pick from Tableau (or paste a link below)</label><input id="q" placeholder="Search projects, workbooks, views…"><div id="tree"></div><div class="hint" id="tmsg">Loading…</div></div>
  <div class="card">
   <div class="field"><label>Dashboard link *</label><input id="fLink" placeholder="https://…online.tableau.com/#/site/…/views/Workbook/Dashboard"><div class="hint">Open the dashboard in Tableau and copy the address bar link, or use Share &gt; Copy link.</div></div>
   <div class="field"><label>Dashboard name *</label><input id="fName"></div>
