@@ -23,6 +23,8 @@
     </div>
     <div class="toolbar">
       <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
+      <button id="connectBtn" class="secondary author-only">Tableau connection</button>
+      <button id="permViewBtn" class="secondary author-only" hidden></button>
       <button id="headerLayoutBtn" class="secondary author-only">Header layout</button>
       <button id="headerColorBtn" class="secondary author-only">Header color</button>
       <button id="bgColorBtn" class="secondary author-only">Background color</button>
@@ -41,6 +43,7 @@
   <main id="dashboardContent"><div class="loading">Connect a Tableau worksheet to load dashboard records.</div></main>
   <footer><span>Navigation Hub POC</span><span id="dataState">Waiting for Tableau…</span></footer>
   <input id="imagePicker" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+  <script src="tapi.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ const state = { rows: [], sectors: [], activeSector: '', status: 'All', workshee
 let isAuthoring=false;
 document.body.classList.add('viewer');
 const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:''};
-state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;
+state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.api=null;state.perm={enabled:false,sheet:''};state.permMap=null;state.showAll=false;
 function styleStr(s){s=s||{};const p=[];if(s.color)p.push('color:'+s.color);if(s.font)p.push('font-family:'+s.font);if(s.size)p.push('font-size:'+s.size+'px');return escapeHtml(p.join(';'));}
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
@@ -131,7 +131,8 @@ function tableRows(table){
 function rebuildRows(){
   const rows=state.sheetRows.concat(state.manual),canon={};
   rows.forEach(r=>{const k=String(r.Status).toLowerCase();r.Status=canon[k]||(canon[k]=r.Status);});
-  state.rows=rows;
+  const p=state.perm;
+  state.rows=(p.enabled&&!state.showAll)?(state.permMap?rows.filter(r=>state.permMap.get(r['Dashboard Link'])!==false):[]):rows;
 }
 async function saveAll(){
   if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
@@ -153,7 +154,7 @@ async function addDashboard(editId){
     const cur=editId?state.manual.find(m=>m.manualId===editId):null;
     const opts={width:560,height:740};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
     const uniq=k=>[...new Set(state.rows.map(r=>r[k]))];
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({statuses:uniq('Status'),categories:uniq('Dashboard Category'),tabs:uniq('Dashboard Tab Name'),activeTab:state.activeSector,edit:cur?Object.assign({},cur):null,image:cur?(state.images[cur['Dashboard Link']]||''):''}),opts);
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({statuses:uniq('Status'),categories:uniq('Dashboard Category'),tabs:uniq('Dashboard Tab Name'),activeTab:state.activeSector,api:state.api,edit:cur?Object.assign({},cur):null,image:cur?(state.images[cur['Dashboard Link']]||''):''}),opts);
     const r=JSON.parse(res||'{}');
     if(!r.item) return;
     const img=r.item.image;delete r.item.image;
@@ -163,7 +164,7 @@ async function addDashboard(editId){
       if(oldL!==newL){['images','cardStyles'].forEach(k=>{if(state[k][oldL]){state[k][newL]=state[k][oldL];delete state[k][oldL];}});}
     } else state.manual.push(Object.assign({manualId:'m'+Date.now()},r.item));
     if(img) state.images[r.item['Dashboard Link']]=img;
-    await saveAll();rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards';
+    await saveAll();await refreshPerms();
   }catch(e){console.warn('Add dashboard dialog closed or failed:',e);}
 }
 function normalizeStatus(s){ return norm(s)||'No status'; }
@@ -242,10 +243,13 @@ async function initTableau(){
     try{const t=JSON.parse(tableau.extensions.settings.get('hub.theme')||'{}');state.theme=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile'].forEach(k=>{state.theme[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});}catch(e){}
     try{state.manual=JSON.parse(tableau.extensions.settings.get('hub.manual')||'[]');}catch(e){}
     try{state.cardStyles=JSON.parse(tableau.extensions.settings.get('hub.cards')||'{}');}catch(e){}
+    try{state.api=JSON.parse(tableau.extensions.settings.get('hub.api')||'null');}catch(e){}
+    try{Object.assign(state.perm,JSON.parse(tableau.extensions.settings.get('hub.perm')||'{}'));}catch(e){}
     applyTheme();
     isAuthoring=tableau.extensions.environment.mode==='authoring';
     document.body.classList.toggle('viewer',!isAuthoring);
     {rebuildRows();render();$('dataState').textContent=state.rows.length?state.rows.length+' dashboards':(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.');}
+    if(state.perm.enabled)refreshPerms();
   }catch(e){console.error(e);$('dataState').textContent='Tableau initialization failed: '+e.message;}
 }
 async function saveImages(){
@@ -281,5 +285,38 @@ $('summaryBox').addEventListener('click',e=>{const b=e.target.closest('button');
   if(b.id==='summaryLayoutBtn')return editSummary();
   const k=b.dataset.sum;if(k==='size')editTile();else if(k==='tileTitle')editTextStyle('tileTitle','Tile title text');else if(k==='tileNum')editTextStyle('tileNum','Tile number text');});
 $('imagePicker').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||!state.pendingImageLink)return;if(file.size>12*1024*1024){alert('Choose an image smaller than 12 MB.');return;}try{state.images[state.pendingImageLink]=await compressImage(file);await saveImages();render();}catch(err){alert('Image could not be saved. Try a smaller JPG or PNG. '+err.message);}});
+async function readUser(){
+  const ws=tableau.extensions.dashboardContent.dashboard.worksheets.find(w=>w.name===state.perm.sheet);
+  if(!ws)throw new Error('Worksheet "'+state.perm.sheet+'" not found on this dashboard');
+  const d=await ws.getSummaryDataAsync({maxRows:1,ignoreSelection:true});
+  const v=d.data[0]&&d.data[0][0]&&String(d.data[0][0].value||'').trim();
+  if(!v)throw new Error('USERNAME() worksheet returned no value');
+  return v;
+}
+function permBtn(){const b=$('permViewBtn');b.hidden=!state.perm.enabled;b.textContent=state.showAll?'Showing: all dashboards':'Showing: user access only';}
+async function refreshPerms(){
+  const p=state.perm;state.permMap=null;permBtn();
+  if(!p.enabled||!state.api){rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards';return;}
+  rebuildRows();render();$('dataState').textContent='Checking permissions…';
+  try{
+    const user=await readUser();state.user=user;
+    state.permMap=await TAPI.check(state.api,user,state.sheetRows.concat(state.manual).map(r=>r['Dashboard Link']));
+    rebuildRows();render();$('dataState').textContent=state.rows.length+' dashboards for '+user;
+  }catch(e){console.error(e);rebuildRows();render();$('dataState').textContent='Permission check failed: '+e.message;}
+}
+async function editConnect(){
+  if(!isAuthoring)return;
+  try{
+    const dc=tableau.extensions.dashboardContent;
+    const opts={width:480,height:720};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('connect.html',location.href).href,JSON.stringify({api:state.api,perm:state.perm,sheets:dc?dc.dashboard.worksheets.map(w=>w.name):[]}),opts);
+    const r=JSON.parse(res||'{}');if(!r.perm)return;
+    state.api=r.api;state.perm=r.perm;TAPI.reset();
+    const s=tableau.extensions.settings;s.set('hub.api',JSON.stringify(state.api));s.set('hub.perm',JSON.stringify(state.perm));await s.saveAsync();
+    await refreshPerms();
+  }catch(e){console.warn('Connection dialog closed or failed:',e);}
+}
+$('connectBtn').addEventListener('click',editConnect);
+$('permViewBtn').addEventListener('click',()=>{state.showAll=!state.showAll;permBtn();rebuildRows();render();});
 initTableau();
 

@@ -24,6 +24,13 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     $('fLink').value=E['Dashboard Link'];$('fName').value=E['Dashboard Name'];$('fDesc').value=E.Description||'';
     if(P.image){$('prev').src=P.image;$('prev').hidden=false;}
   }
+  if(P.api){
+    $('tbl').hidden=false;let V=[];
+    const fill=()=>{const q=$('q').value.toLowerCase();$('vsel').innerHTML=V.filter(v=>v.label.toLowerCase().includes(q)).map(v=>'<option value="'+esc(v.link)+'" data-n="'+esc(v.name)+'">'+esc(v.label)+'</option>').join('');};
+    $('q').oninput=fill;
+    $('vsel').onchange=()=>{const o=$('vsel').selectedOptions[0];if(o){$('fLink').value=o.value;$('fName').value=o.dataset.n;}};
+    TAPI.listViews(P.api).then(v=>{V=v;fill();$('tmsg').textContent=v.length+' views found';}).catch(e=>{$('tmsg').textContent='Could not load views: '+e.message;});
+  }
   $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
   $('fLink').addEventListener('input',()=>{
     if($('fName').value.trim())return;
