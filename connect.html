@@ -22,7 +22,7 @@ button.primary{background:#27364b;color:#fff;border-color:#27364b}#msg{margin-to
   <div class="field"><label>PAT secret</label><input type="password" id="secret" autocomplete="off"></div>
   <div class="field"><label>REST API version</label><input type="text" id="ver"></div>
   <button id="test">Test sign-in</button><div id="msg"></div>
-  <div class="hint">The secret is stored in the workbook's extension settings, readable by anyone who can open the extension. Use a dedicated, read-only-capable admin PAT.</div>
+  <div class="hint">With the proxy deployed, the secret is sent once to your proxy and is not saved in the workbook (only a connection id is). In test mode (no proxy) it is saved in the workbook.</div>
  </div>
  <div class="card"><h3>Permission filter</h3>
   <label class="chk"><input type="checkbox" id="pen"> Show only dashboards the current user can access</label>

@@ -44,10 +44,12 @@ const TAPI=(()=>{
     const sort=a=>{a.sort(nm);a.forEach(p=>{sort(p.kids);p.wbs.sort(nm);p.wbs.forEach(w=>w.views.sort(nm));});};sort(roots);
     return {roots,views};
   }
-  async function remote(c,path,body){
-    const r=await fetch(PROXY_URL.replace(/\/+$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({server:c.server,site:c.site||'',patName:c.patName,patSecret:c.patSecret,version:c.version},body||{}))});
+  async function remote(c,path,body){c=c||{};
+    const r=await fetch(PROXY_URL.replace(/\/+$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({id:c.connId},body||{}))});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
   }
+  /* store PAT on the proxy (never in the workbook); returns a connection id */
+  async function register(c){return (await remote({},'/register',{server:c.server,site:c.site||'',patName:c.patName,patSecret:c.patSecret,version:c.version})).id;}
   async function listViews(c){
     if(viaProxy(c))return (await remote(c,'/tree')).views;
     if(!sess)await signIn(c);
@@ -82,5 +84,5 @@ const TAPI=(()=>{
       out.set(l,uA!==null?uA:(gA&&!gD));}));
     return out;
   }
-  return {viaProxy,signIn,listViews,tree,check,reset:()=>{sess=null;perms.clear();}};
+  return {register,viaProxy,signIn,listViews,tree,check,reset:()=>{sess=null;perms.clear();}};
 })();
