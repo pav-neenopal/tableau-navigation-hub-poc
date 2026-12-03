@@ -24,20 +24,6 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     $('fLink').value=E['Dashboard Link'];$('fName').value=E['Dashboard Name'];$('fDesc').value=E.Description||'';
     if(P.image){$('prev').src=P.image;$('prev').hidden=false;}
   }
-  if(P.api){
-    $('tbl').hidden=false;let T=null,sel='';const by={};
-    const node=(p,q)=>{
-      const kids=p.kids.map(k=>node(k,q)).join('');
-      const wbs=p.wbs.map(w=>{const vs=w.views.filter(v=>!q||(p.name+' '+w.name+' '+v.name).toLowerCase().includes(q));
-        return vs.length?'<details'+(q?' open':'')+'><summary>📘 '+esc(w.name)+'</summary>'+vs.map(v=>'<div class="v'+(v.id===sel?' sel':'')+'" data-id="'+v.id+'">📊 '+esc(v.name)+'</div>').join('')+'</details>':'';}).join('');
-      return kids||wbs?'<details'+(q?' open':'')+'><summary>📁 '+esc(p.name)+'</summary><div class="ind">'+kids+wbs+'</div></details>':'';
-    };
-    const fill=()=>{if(!T)return;const q=$('q').value.trim().toLowerCase();$('tree').innerHTML=T.roots.map(p=>node(p,q)).join('')||'<div class="hint">No matches</div>';};
-    $('q').oninput=fill;
-    $('tree').onclick=e=>{const d=e.target.closest('.v');if(!d)return;const v=by[d.dataset.id];sel=v.id;$('fLink').value=v.link;$('fName').value=v.name;
-      $('tree').querySelectorAll('.v.sel').forEach(x=>x.classList.remove('sel'));d.classList.add('sel');};
-    TAPI.tree(P.api).then(t=>{T=t;t.views.forEach(v=>by[v.id]=v);fill();$('tmsg').textContent=t.views.length+' views found';}).catch(e=>{$('tmsg').textContent='Could not load views: '+e.message;});
-  }
   $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
   $('fLink').addEventListener('input',()=>{
     if($('fName').value.trim())return;

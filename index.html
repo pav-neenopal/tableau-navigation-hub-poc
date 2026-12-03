@@ -23,7 +23,8 @@
     </div>
     <div class="toolbar">
       <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
-      <button id="connectBtn" class="secondary author-only">Tableau connection</button>
+      <button id="csvBtn" class="secondary author-only">Import / Export CSV</button>
+      <button id="accessBtn" class="secondary author-only">Access control</button>
       <button id="permViewBtn" class="secondary author-only" hidden></button>
       <select id="perRowSel" class="secondary author-only" title="Cards per row"><option value="">Cards/row: Auto</option><option value="2">2 per row</option><option value="3">3 per row</option><option value="4">4 per row</option><option value="5">5 per row</option><option value="6">6 per row</option></select>
       <button id="viewToggleBtn" class="secondary author-only"></button>
@@ -37,7 +38,7 @@
 
 
 
-  <nav id="sectorTabs" class="sector-tabs" aria-label="Dashboard sectors"></nav>
+    <nav id="sectorTabs" class="sector-tabs" aria-label="Dashboard sectors"></nav>
   <section id="summaryBox" class="summary-box hdr-master" data-label="Summary" hidden>
     <div id="summaryTiles" class="summary-tiles"></div>
     <span class="hdr-tools author-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
@@ -46,7 +47,6 @@
   <main id="dashboardContent"><div class="loading">Connect a Tableau worksheet to load dashboard records.</div></main>
   <footer><span>Navigation Hub POC</span><span id="dataState">Waiting for Tableau…</span></footer>
   <input id="imagePicker" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-  <script src="tapi.js"></script>
-  <script src="app.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>
