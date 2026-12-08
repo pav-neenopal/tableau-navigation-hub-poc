@@ -13,7 +13,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       if(!g.colorOnly) html+='<div class="field"><label>Size (px)</label><input id="'+id+'s" type="number" min="8" max="72" placeholder="Default" value="'+esc(v.size)+'"></div>';
       html+='</div>';
       if(!g.colorOnly){
-        html+='<div class="field"><label>Font</label><select id="'+id+'f">'+FONTS.map(f=>'<option value="'+esc(f[1])+'"'+(f[1]===(v.font||'')?' selected':'')+'>'+f[0]+'</option>').join('')+'</select></div><div class="preview" id="'+id+'p">Sample text</div>';
+        html+='<div class="field"'+(p.noFont?' hidden':'')+'><label>Font</label><select id="'+id+'f">'+FONTS.map(f=>'<option value="'+esc(f[1])+'"'+(f[1]===(v.font||'')?' selected':'')+'>'+f[0]+'</option>').join('')+'</select></div><div class="preview" id="'+id+'p">Sample text</div>';
       }
     }
     if(g.nums&&g.nums.length) html+='<div class="grid">'+g.nums.map(n=>'<div class="field"><label>'+esc(n.label)+'</label><input id="'+id+'n_'+n.key+'" type="number" min="0" placeholder="Auto" value="'+esc(v[n.key])+'"></div>').join('')+'</div>';

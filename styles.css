@@ -77,3 +77,9 @@ select.secondary{background:#fff;color:#344054;border:1px solid #d0d5dd;border-r
 .hub-table td{padding:11px 16px;border-bottom:1px solid #eef1f5;vertical-align:middle}
 .hub-table tbody tr:last-child td{border-bottom:0}.hub-table tbody tr:hover{background:#f7f9fc}
 .hub-table .nm{font-weight:650;color:#27364b}
+
+.open-link{color:var(--accent,#344f73)}
+.sector-tab.active{border-bottom:2px solid var(--accent,#d7dce3)}
+#brandBadge{font-weight:600;letter-spacing:.2px;color:#7b8492}
+.lay-compact .card-body{padding:9px 10px 10px;gap:6px}.lay-compact .card-title{font-size:13px;min-height:0}.lay-compact .card-actions{padding:0 10px 9px}
+.lay-spacious .card-body{padding:18px 20px 20px;gap:14px}.lay-spacious .card-title{font-size:16px;min-height:44px}.lay-spacious .category-heading{margin:30px 0 14px}
