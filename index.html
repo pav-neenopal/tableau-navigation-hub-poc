@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Navigation Hub</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="tableau.extensions.1.latest.js"></script>
+</head>
+<body>
+  <header class="app-header hdr-master" id="headerBox" data-label="Header">
+    <div class="hdr-main">
+      <div id="logoBox" class="hdr-box logo-box" data-label="Logo" hidden>
+        <img id="logoImg" alt="Logo" hidden />
+        <span id="logoEmpty" class="hdr-empty author-only">＋ Logo</span>
+        <span class="hdr-tools author-only"><button id="logoUploadBtn" title="Upload logo">⬆</button><button id="logoSizeBtn" title="Logo size">✎</button><button id="logoRemoveBtn" title="Remove logo">✕</button></span>
+      </div>
+      <div class="hdr-text">
+        <div id="titleBox" class="hdr-box" data-label="Title"><h1 id="appTitle">Navigation Hub</h1><span class="hdr-tools author-only"><button id="editTitleBtn" title="Edit title">✎</button></span></div>
+        <div id="descBox" class="hdr-box" data-label="Description" hidden><p id="appDesc"></p><span class="hdr-tools author-only"><button id="editDescBtn" title="Edit description">✎</button></span></div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
+      <button id="csvBtn" class="secondary author-only">Backup &amp; CSV</button>
+      <select id="layoutSel" class="secondary author-only" title="Layout style"><option value="compact">Layout: Compact</option><option value="standard">Layout: Standard</option><option value="spacious">Layout: Spacious</option></select>
+      <select id="perRowSel" class="secondary author-only" title="Cards per row"><option value="">Cards/row: Auto</option><option value="2">2 per row</option><option value="3">3 per row</option><option value="4">4 per row</option><option value="5">5 per row</option><option value="6">6 per row</option></select>
+      <button id="viewToggleBtn" class="secondary author-only" hidden></button>
+      <button id="headerLayoutBtn" class="secondary author-only">Header layout</button>
+      <button id="colorsBtn" class="secondary author-only">Colors</button>
+      <select id="licenseSel" class="secondary author-only" title="License (testing only)"><option value="free">License: Free</option><option value="pro">License: Pro</option></select>
+    </div>
+  </header>
+  <input type="file" id="logoPicker" accept="image/*" hidden />
+  <div id="detectBar" class="detect-bar author-only" hidden><span id="detectMsg"></span><button id="detectUse">Use as simple list</button><button id="detectNo" class="secondary">Dismiss</button></div>
+
+
+
+    <nav id="sectorTabs" class="sector-tabs" aria-label="Dashboard sectors"></nav>
+  <section id="summaryBox" class="summary-box hdr-master" data-label="Summary" hidden>
+    <div id="summaryTiles" class="summary-tiles"></div>
+    <span class="hdr-tools author-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
+  </section>
+  <div class="filter-bar"><input id="nameSearch" type="search" placeholder="Search dashboards by name…" aria-label="Search dashboards"><div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div></div>
+  <main id="dashboardContent"><div class="loading">Loading dashboards…</div></main>
+  <footer><span id="brandBadge">Powered by MakerName</span><span id="dataState">Waiting for Tableau…</span></footer>
+  <input id="imagePicker" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+    <script src="app.js"></script>
+</body>
+</html>
