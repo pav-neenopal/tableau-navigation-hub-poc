@@ -88,3 +88,7 @@ select.secondary{background:#fff;color:#344054;border:1px solid #d0d5dd;border-r
 body.free .pro-only{display:none !important}
 body.free .sum-tile,body.free #summaryBox{outline:none !important}
 body.free .sum-tile::before,body.free #summaryBox::before{content:none !important}
+.groups.stack{display:flex;flex-direction:column;gap:16px}
+.groups section[data-cat]{border:1.5px solid var(--container-border,#c4c6c8);border-radius:14px;padding:6px 16px 16px;min-width:0}
+.groups section[data-cat] .category-heading{margin:14px 0 12px}
+.groups.board section[data-cat]{padding-bottom:16px}

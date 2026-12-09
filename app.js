@@ -10,6 +10,16 @@ state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.
 function styleStr(s){s=s||{};const p=[];if(s.color)p.push('color:'+s.color);if(s.font&&isPro())p.push('font-family:'+s.font);if(s.size)p.push('font-size:'+s.size+'px');return escapeHtml(p.join(';'));}
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
+/* Container border: derived from the page background so containers always stand out.
+   Light background -> darker shade of it, dark background -> lighter shade of it. */
+function containerBorder(bg){
+  const m=/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(bg||'').trim());let h=m?m[1]:'f5f7fa';
+  if(h.length===3)h=h.split('').map(c=>c+c).join('');
+  const rgb=[0,2,4].map(i=>parseInt(h.substr(i,2),16));
+  const lin=rgb.map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});
+  const light=(.2126*lin[0]+.7152*lin[1]+.0722*lin[2])>.4,to=light?0:255,k=light?.2:.32;
+  return 'rgb('+rgb.map(v=>Math.round(v+(to-v)*k)).join(',')+')';
+}
 function applyTheme(){
   const t=state.theme,r=document.documentElement.style;
   const te=$('appTitle');te.textContent=t.title.text||DEFAULT_THEME.title.text;
@@ -28,6 +38,7 @@ function applyTheme(){
   t.headerBg?r.setProperty('--header-bg',t.headerBg):r.removeProperty('--header-bg');
   t.pageBg?r.setProperty('--page-bg',t.pageBg):r.removeProperty('--page-bg');
   t.accent?r.setProperty('--accent',t.accent):r.removeProperty('--accent');
+  r.setProperty('--container-border',containerBorder(t.pageBg));
   $('layoutSel').value=arrange();$('groupSel').value=groupKey()==='Status'?'status':'group';
   $('perRowSel').value=String((t.layout&&t.layout.perRow)||'');
 }
