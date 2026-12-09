@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 tableau.extensions.initializeDialogAsync().then(op=>{
-  const P=JSON.parse(op),LV=P.levels,TY={tab:'Tab',group:'Group'};
+  const P=JSON.parse(op),LV=P.levels,TY={tab:'Switch',group:'Section'};
   $('legend').innerHTML=LV.map(l=>`<span class="chip ${l.type}">Level ${l.n} · ${TY[l.type]}</span>`).join('<span class="arr">›</span>')+'<span class="arr">›</span><span class="chip leaf">Dashboards</span>';
   $('sum').textContent=P.items.length+' dashboard'+(P.items.length===1?'':'s')+' · '+LV.length+' levels'+(P.hidden?' · '+P.hidden+' more hidden on the Free plan':'');
   function build(items){
@@ -17,7 +17,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     const inner=el.querySelector('.inner');
     if(d+1<LV.length)[...n.kids.values()].forEach(k=>inner.appendChild(nodeEl(k,d+1,mode)));
     n.items.forEach(it=>{const a=document.createElement('a');a.className='leaf';a.href=it.link;a.target='_blank';a.rel='noopener noreferrer';
-      a.innerHTML=`<span class="dot" style="background:${esc(it.color)}"></span><span class="ln" title="${esc(it.name)}">${esc(it.name)}</span><span class="st" style="background:${esc(it.color)}22;color:${esc(it.color)}">${esc(it.status)}</span><span class="go">↗</span>`;inner.appendChild(a);});
+      a.innerHTML=`<span class="dot" style="background:${esc(it.color)}"></span><span class="ln" title="${esc(it.name)}">${esc(it.name)}</span><span class="st" style="background:${esc(it.color)}22;color:${esc(it.color)}">${esc(it.status)}</span>${it.vers?`<span class="vc" title="${esc(it.vers.join(', '))}">${it.vers.length} versions</span>`:''}<span class="go">↗</span>`;inner.appendChild(a);});
     return el;
   }
   function draw(mode){

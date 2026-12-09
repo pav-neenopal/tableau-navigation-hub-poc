@@ -15,14 +15,22 @@ function combo(key,list,current,seed){
 }
 const val=key=>{const s=$('s'+key);return s.value==='__new__'?$('n'+key).value.trim():s.value;};
 tableau.extensions.initializeDialogAsync().then(op=>{
-  const P=JSON.parse(op),E=P.edit,LV=P.levels||[];
+  const P=JSON.parse(op),E=P.edit,T=P.tpl,S=E||T,LV=P.levels||[];
+  $('verField').hidden=!P.pro;$('verList').innerHTML=(P.versions||[]).map(v=>'<option value="'+esc(v)+'">').join('');
   $('lvls').innerHTML=LV.map(l=>'<div class="field"><label>'+esc(l.label)+'</label><select id="sL'+l.slot+'"></select><input id="nL'+l.slot+'" placeholder="New value" hidden></div>').join('');
-  LV.forEach(l=>combo('L'+l.slot,l.options,E?(E[l.field]||l.dflt):l.def,[l.dflt]));
-  combo('Status',P.statuses,E?E.Status:'',['Live','Development','Review']);
+  LV.forEach(l=>combo('L'+l.slot,l.options,S?(S[l.field]||l.dflt):l.def,[l.dflt]));
+  combo('Status',P.statuses,S?S.Status:'',['Live','Development','Review']);
   if(E){
     $('title').textContent='Edit dashboard';$('add').textContent='Save changes';
     $('fLink').value=E['Dashboard Link'];$('fName').value=E['Dashboard Name'];$('fDesc').value=E.Description||'';
+    $('fVer').value=E.Version||'';
     if(P.image){$('prev').src=P.image;$('prev').hidden=false;}
+  }else if(T){
+    $('title').textContent='Add version';$('add').textContent='Add version';
+    $('fName').value=T['Dashboard Name'];$('fDesc').value=T.Description||'';
+    if(P.image){$('prev').src=P.image;$('prev').hidden=false;}
+    $('fLink').placeholder='Link of the new version';
+    setTimeout(()=>$('fVer').focus(),50);
   }
   $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
   $('fLink').addEventListener('input',()=>{
@@ -47,6 +55,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     if(!/^https?:\/\//i.test(link))return err('Enter the dashboard link, starting with https://');
     if(!name)return err('Enter a dashboard name.');
     const item={'Dashboard Name':name,'Dashboard Link':link,Status:val('Status')||'No status',Description:$('fDesc').value.trim(),image};
+    if(P.pro)item.Version=$('fVer').value.trim();
     LV.forEach(l=>{item[l.field]=val('L'+l.slot)||l.dflt;});
     tableau.extensions.ui.closeDialog(JSON.stringify({item}));
   };

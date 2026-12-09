@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const TY={tab:'Tab',group:'Group'};
+const TY={tab:'Switch',group:'Section'};
 tableau.extensions.initializeDialogAsync().then(op=>{
   const P=JSON.parse(op),done=o=>tableau.extensions.ui.closeDialog(JSON.stringify(o));
   let lv=P.levels.map(l=>({slot:l.slot,type:l.type})),fill=new Set(),pend=null;
@@ -10,13 +10,13 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     const flow=lv.map((l,i)=>`<span class="chip ${l.type}">Level ${i+1} · ${TY[l.type]}</span>`).join('<span class="arr">›</span>')+'<span class="arr">›</span><span class="chip leaf">Dashboards</span>';
     let h=`<div class="card"><h3>Structure</h3><div class="flow">${flow}</div>`+(pro?'':'<p class="hint">The Free plan has two fixed levels. Upgrade to Pro to add levels and choose a type for each.</p>')+'</div>';
     h+='<div class="card"><h3>Levels</h3><ul class="lvl">'+lv.map((l,i)=>`<li class="row"><span class="idx">Level ${i+1}</span>`+(pro
-      ?`<select data-t="${i}"><option value="tab"${l.type==='tab'?' selected':''}>Tab</option><option value="group"${l.type==='group'?' selected':''}>Group</option></select><span class="acts"><button data-up="${i}" ${i?'':'disabled'} title="Move up">↑</button><button data-dn="${i}" ${i<lv.length-1?'':'disabled'} title="Move down">↓</button><button data-rm="${i}" ${lv.length>2?'':'disabled'} title="Remove level">✕</button></span>`
+      ?`<select data-t="${i}"><option value="tab"${l.type==='tab'?' selected':''}>Switch</option><option value="group"${l.type==='group'?' selected':''}>Section</option></select><span class="acts"><button data-up="${i}" ${i?'':'disabled'} title="Move up">↑</button><button data-dn="${i}" ${i<lv.length-1?'':'disabled'} title="Move down">↓</button><button data-rm="${i}" ${lv.length>2?'':'disabled'} title="Remove level">✕</button></span>`
       :`<span class="chip ${l.type}">${TY[l.type]}</span>`)+'</li>').join('')+'</ul>';
     if(pro){
       if(pend)h+=`<div class="confirm"><b>Add Level ${lv.length+1}?</b><br>${pend.n} existing dashboard${pend.n===1?' has':'s have'} no value for this level. They will all be placed under “${pend.def}”. You can change any of them later when editing the dashboard.<div class="b"><button class="primary" id="cfOk">Add level</button><button id="cfNo">Cancel</button></div></div>`;
       else h+=`<button id="add" ${lv.length>=4?'disabled':''}>＋ Add level</button>${lv.length>=4?' <span class="hint">Maximum of 4 levels.</span>':''}<p class="hint">Removing a level only hides it. Its values are kept and used again if you add the level back.</p>`;
     }
-    h+='</div><div class="card"><h3>Level types</h3><p><b>Tab</b>: shown as buttons, one value visible at a time.</p><p><b>Group</b>: always visible, shown as containers. Containers nest inside each other in the order of the levels.</p></div>';
+    h+='</div><div class="card"><h3>Level types</h3><p><b>Switch</b>: values appear as buttons and only one is shown at a time.</p><p><b>Section</b>: every value is always visible, each in its own container. Sections nest inside each other in the order of the levels.</p></div>';
     $('body').innerHTML=h;
     $('save').disabled=!!pend;
     $('body').querySelectorAll('[data-t]').forEach(s=>s.onchange=()=>{lv[+s.dataset.t].type=s.value;draw();});

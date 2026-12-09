@@ -23,6 +23,7 @@ button.primary{background:#27364b;color:#fff;border-color:#27364b}
   <div class="field"><label>Dashboard name *</label><input id="fName"></div>
   <div class="grid" id="lvls"></div>
   <div class="field"><label>Status</label><select id="sStatus"></select><input id="nStatus" placeholder="New status" hidden></div>
+  <div class="field" id="verField" hidden><label>Version tag (optional)</label><input id="fVer" list="verList" placeholder="e.g. Prod, Test, v1"><datalist id="verList"></datalist><div class="hint">Leave empty for a single-version dashboard. Use <b>＋ Version</b> on a card to add another version of it: same name and levels, a different link.</div></div>
   <div class="field"><label>Description</label><textarea id="fDesc" rows="2"></textarea></div>
   <div class="field"><label>Image</label><input id="fImg" type="file" accept="image/*"><img id="prev" alt="" hidden></div>
  </div>

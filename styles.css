@@ -117,3 +117,30 @@ body.free .sum-tile::before,body.free #summaryBox::before{content:none !importan
 .category-heading{color:var(--ink-soft,#7b8492)}
 .grp-count{color:var(--ink-soft,#a0a8b5);opacity:.8}
 footer,#brandBadge{color:var(--ink-soft,#9aa2ae)}
+
+/* ---- version dropdown ---- */
+.card-bottom{flex-wrap:wrap;row-gap:8px}
+.vsel{font:inherit;font-size:10.5px;font-weight:700;color:#344f73;background:#fff;border:1px solid #cfd6e0;border-radius:999px;padding:3px 6px;cursor:pointer;max-width:110px}
+.none{color:#a0a8b5}
+/* ---- dark mode: surfaces are tinted from the page colour (see applyTheme) ---- */
+body.dark .dashboard-card,body.dark .sum-tile,body.dark .hub-table{background:var(--dk-s1,#1d2736);border-color:var(--dk-line,#34445a);box-shadow:none}
+body.dark .card-title,body.dark .sum-num,body.dark .nm,body.dark .hub-table .nm{color:#e8eef7}
+body.dark .sum-title,body.dark .image-empty,body.dark .list-desc{color:#a9b6c9}
+body.dark .preview{background:var(--dk-s2,#27364b)}
+body.dark .open-link{color:var(--accent,#9ec1ff)}
+body.dark .card-actions button,body.dark .card-actions select{background:var(--dk-s2,#27364b);color:#cdd7e5;border-color:var(--dk-line,#34445a)}
+body.dark .filter-chip,body.dark #nameSearch{background:var(--dk-s1,#1d2736)}
+body.dark #nameSearch{color:#e8eef7;border-color:var(--dk-line,#34445a)}
+body.dark button.secondary,body.dark select.secondary{background:var(--dk-s1,#1d2736);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
+body.dark .sector-tab.active{background:var(--dk-s1,#1d2736);color:#e8eef7;border-color:var(--dk-line,#34445a)}
+body.dark .hub-table th{background:var(--dk-s2,#27364b);color:#a9b6c9;border-color:var(--dk-line,#34445a)}
+body.dark .hub-table td{border-color:var(--dk-line,#34445a);color:#dbe4f0}
+body.dark .hub-table tbody tr:hover{background:var(--dk-s2,#27364b)}
+body.dark .status.grouptag{background:var(--dk-s2,#27364b);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
+body.dark .vsel{background:var(--dk-s2,#27364b);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
+body.dark .detect-bar{background:var(--dk-s1,#1d2736);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
+body.dark .app-header,body.dark footer{border-color:var(--dk-line,#34445a)}
+body.dark .tree-btn{color:#dbe4f0}
+body.dark .level-tabs .sector-tab.active{color:#e8eef7}
+.preview,.preview:visited{color:#8a94a3}
+body.dark .preview,body.dark .preview:visited{color:#a9b6c9}
