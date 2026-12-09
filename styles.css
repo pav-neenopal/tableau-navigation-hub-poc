@@ -81,5 +81,10 @@ select.secondary{background:#fff;color:#344054;border:1px solid #d0d5dd;border-r
 .open-link{color:var(--accent,#344f73)}
 .sector-tab.active{border-bottom:2px solid var(--accent,#d7dce3)}
 #brandBadge{font-weight:600;letter-spacing:.2px;color:#7b8492}
-.lay-compact .card-body{padding:9px 10px 10px;gap:6px}.lay-compact .card-title{font-size:13px;min-height:0}.lay-compact .card-actions{padding:0 10px 9px}
-.lay-spacious .card-body{padding:18px 20px 20px;gap:14px}.lay-spacious .card-title{font-size:16px;min-height:44px}.lay-spacious .category-heading{margin:30px 0 14px}
+.groups.board{display:flex;gap:16px;align-items:flex-start;overflow-x:auto;padding-bottom:8px}
+.groups.board section{flex:1 0 270px;max-width:400px}
+.groups.board .category-heading{margin-top:4px}
+.grp-count{font-weight:600;color:#a0a8b5;margin-left:4px}
+body.free .pro-only{display:none !important}
+body.free .sum-tile,body.free #summaryBox{outline:none !important}
+body.free .sum-tile::before,body.free #summaryBox::before{content:none !important}

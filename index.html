@@ -22,11 +22,12 @@
     </div>
     <div class="toolbar">
       <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
-      <button id="csvBtn" class="secondary author-only">Backup &amp; CSV</button>
-      <select id="layoutSel" class="secondary author-only" title="Layout style"><option value="compact">Layout: Compact</option><option value="standard">Layout: Standard</option><option value="spacious">Layout: Spacious</option></select>
-      <select id="perRowSel" class="secondary author-only" title="Cards per row"><option value="">Cards/row: Auto</option><option value="2">2 per row</option><option value="3">3 per row</option><option value="4">4 per row</option><option value="5">5 per row</option><option value="6">6 per row</option></select>
+      <button id="csvBtn" class="secondary author-only">Export CSV</button>
+      <select id="layoutSel" class="secondary author-only" title="Stacked: groups one under another. Board: groups side by side as columns."><option value="stacked">Layout: Stacked</option><option value="board">Layout: Board</option></select>
+      <select id="groupSel" class="secondary author-only" title="Group the cards of each tab by group or by status"><option value="group">Group by: Group</option><option value="status">Group by: Status</option></select>
+      <select id="perRowSel" class="secondary author-only pro-only" title="Cards per row"><option value="">Cards/row: Auto</option><option value="2">2 per row</option><option value="3">3 per row</option><option value="4">4 per row</option><option value="5">5 per row</option><option value="6">6 per row</option></select>
       <button id="viewToggleBtn" class="secondary author-only" hidden></button>
-      <button id="headerLayoutBtn" class="secondary author-only">Header layout</button>
+      <button id="headerLayoutBtn" class="secondary author-only pro-only">Header layout</button>
       <button id="colorsBtn" class="secondary author-only">Colors</button>
       <select id="licenseSel" class="secondary author-only" title="License (testing only)"><option value="free">License: Free</option><option value="pro">License: Pro</option></select>
     </div>
@@ -39,7 +40,7 @@
     <nav id="sectorTabs" class="sector-tabs" aria-label="Dashboard sectors"></nav>
   <section id="summaryBox" class="summary-box hdr-master" data-label="Summary" hidden>
     <div id="summaryTiles" class="summary-tiles"></div>
-    <span class="hdr-tools author-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
+    <span class="hdr-tools author-only pro-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
   </section>
   <div class="filter-bar"><input id="nameSearch" type="search" placeholder="Search dashboards by name…" aria-label="Search dashboards"><div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div></div>
   <main id="dashboardContent"><div class="loading">Loading dashboards…</div></main>

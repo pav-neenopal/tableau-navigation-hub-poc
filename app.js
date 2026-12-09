@@ -28,7 +28,7 @@ function applyTheme(){
   t.headerBg?r.setProperty('--header-bg',t.headerBg):r.removeProperty('--header-bg');
   t.pageBg?r.setProperty('--page-bg',t.pageBg):r.removeProperty('--page-bg');
   t.accent?r.setProperty('--accent',t.accent):r.removeProperty('--accent');
-  const pr=lay();$('dashboardContent').className='lay-'+pr.id;$('layoutSel').value=pr.id;
+  $('layoutSel').value=arrange();$('groupSel').value=groupKey()==='Status'?'status':'group';
   $('perRowSel').value=String((t.layout&&t.layout.perRow)||'');
 }
 function mergeTheme(t){const m=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile','tileTitle','tileNum','tabs','headings'].forEach(k=>{m[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});return m;}
@@ -42,43 +42,53 @@ async function openDialog(payload){
   try{
     const url=new URL('dialog.html',location.href).href;
     const opts={width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.allowText?330:270)))+Math.ceil((g.nums||[]).length/2)*66,130))};
-    if(tableau.DialogStyle) opts.dialogStyle=tableau.DialogStyle.Modal;
-    const res=await tableau.extensions.ui.displayDialogAsync(url,JSON.stringify(Object.assign({noFont:!isPro()},payload)),opts);
+    if(tableau.DialogStyle) opts.dialogStyle=tableau.DialogStyle.Modeless;   /* modeless: the hub stays visible while editing */
+    const res=await tableau.extensions.ui.displayDialogAsync(url,JSON.stringify(payload),opts);
     return res?JSON.parse(res):null;
   }catch(e){ console.warn('Dialog closed or failed:',e); if(e&&e.errorCode&&e.errorCode!=='dialog-closed-by-user') $('dataState').textContent='Dialog error: '+e.message; return null; }
 }
+/* Live preview: the dialog broadcasts its values on every change, the hub applies them at once.
+   Save keeps them; Cancel / closing the dialog restores the snapshot taken before it opened. */
+async function dlg(payload,mutate,after){
+  const snap=JSON.stringify({t:state.theme,c:state.cardStyles}),ch=window.BroadcastChannel?new BroadcastChannel('navhub-live'):null;
+  if(ch)ch.onmessage=e=>{if(e.data&&e.data.live){mutate(e.data.live);after();}};
+  const r=await openDialog(payload);
+  if(ch)ch.close();
+  if(r){mutate(r);after();return true;}
+  const s=JSON.parse(snap);state.theme=s.t;state.cardStyles=s.c;after();return false;
+}
+const redraw=()=>{applyTheme();render();};
 async function persist(){try{await saveTheme();}catch(e){alert('Could not save: '+e.message);}}
 const WH=[{key:'w',label:'Width (px)'},{key:'h',label:'Height (px)'}];
+const BOX=[{key:'radius',label:'Corner rounding (px)'},{key:'height',label:'Height (px)'},{key:'padding',label:'Inner padding (px)'},{key:'outer',label:'Outer padding (px)'}];
+const proNums=n=>isPro()?n:[];   /* sizes and dimensions are Pro; Free edits text, font and colours only */
 async function editTitle(){
-  const r=await openDialog({heading:'Edit title',groups:[{key:'title',label:'Title',allowText:true,nums:WH,values:state.theme.title}]});
-  if(r){state.theme.title=Object.assign({},state.theme.title,r.title);applyTheme();persist();}
+  if(await dlg({heading:'Edit title',groups:[{key:'title',label:'Title',allowText:true,nums:proNums(WH),values:state.theme.title}]},r=>{state.theme.title=Object.assign({},state.theme.title,r.title);},redraw))persist();
 }
 async function editDesc(){
-  const r=await openDialog({heading:'Edit description',groups:[{key:'desc',label:'Description',allowText:true,nums:WH,values:state.theme.desc}]});
-  if(r){state.theme.desc=Object.assign({},state.theme.desc,r.desc);if(!r.desc.text)state.theme.desc.text='';applyTheme();persist();}
+  if(await dlg({heading:'Edit description',groups:[{key:'desc',label:'Description',allowText:true,nums:proNums(WH),values:state.theme.desc}]},r=>{state.theme.desc=Object.assign({},state.theme.desc,r.desc);if(!r.desc.text)state.theme.desc.text='';},redraw))persist();
 }
 async function editLogoSize(){
-  const r=await openDialog({heading:'Logo size',groups:[{key:'logo',label:'Logo container',numsOnly:true,nums:WH,values:state.theme.logo}]});
-  if(r){state.theme.logo=Object.assign({},state.theme.logo,r.logo);applyTheme();persist();}
+  if(!isPro())return;
+  if(await dlg({heading:'Logo size',groups:[{key:'logo',label:'Logo container',numsOnly:true,nums:WH,values:state.theme.logo}]},r=>{state.theme.logo=Object.assign({},state.theme.logo,r.logo);},redraw))persist();
 }
 async function editHeader(){
-  const r=await openDialog({heading:'Header layout',groups:[{key:'header',label:'Header container',numsOnly:true,nums:[{key:'radius',label:'Corner rounding (px)'},{key:'height',label:'Height (px)'},{key:'padding',label:'Inner padding (px)'},{key:'outer',label:'Outer padding (px)'}],values:state.theme.header}]});
-  if(r){state.theme.header=Object.assign({},state.theme.header,r.header);applyTheme();persist();}
+  if(!isPro())return;
+  if(await dlg({heading:'Header layout',groups:[{key:'header',label:'Header container',numsOnly:true,nums:BOX,values:state.theme.header}]},r=>{state.theme.header=Object.assign({},state.theme.header,r.header);},redraw))persist();
 }
 async function editStatusColors(){
   const all=[...new Set(state.rows.map(r=>r.Status))];
   const groups=[{key:'__all',label:'All statuses / Total',colorOnly:true,fallback:defaultAccent('__all'),values:{color:state.theme.statusColors['__all']}}]
     .concat(all.map(s=>({key:skey(s),label:s,colorOnly:true,fallback:defaultAccent(s),values:{color:state.theme.statusColors[skey(s)]}})));
-  const r=await openDialog({heading:'Status colors',groups});
-  if(r){const sc={};Object.keys(r).forEach(k=>{if(r[k].color)sc[k]=r[k].color;});state.theme.statusColors=sc;render();persist();}
+  if(await dlg({heading:'Status colors',groups},r=>{const sc={};Object.keys(r).forEach(k=>{if(r[k].color)sc[k]=r[k].color;});state.theme.statusColors=sc;},redraw))persist();
 }
 async function editSummary(){
-  const r=await openDialog({heading:'Summary layout',groups:[{key:'summary',label:'Summary container',numsOnly:true,nums:[{key:'radius',label:'Corner rounding (px)'},{key:'height',label:'Height (px)'},{key:'padding',label:'Inner padding (px)'},{key:'outer',label:'Outer padding (px)'}],values:state.theme.summary},{key:'sbg',label:'Background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.summary.bg}}]});
-  if(r){state.theme.summary=Object.assign({},state.theme.summary,r.summary,{bg:r.sbg.color});applyTheme();persist();}
+  if(!isPro())return;
+  if(await dlg({heading:'Summary layout',groups:[{key:'summary',label:'Summary container',numsOnly:true,nums:BOX,values:state.theme.summary},{key:'sbg',label:'Background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.summary.bg}}]},r=>{state.theme.summary=Object.assign({},state.theme.summary,r.summary,{bg:r.sbg.color});},redraw))persist();
 }
 async function editTile(){
-  const r=await openDialog({heading:'Tile size',groups:[{key:'tile',label:'All tiles',numsOnly:true,nums:WH,values:state.theme.tile},{key:'tbg',label:'Tile background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.tile.bg}}]});
-  if(r){state.theme.tile=Object.assign({},state.theme.tile,r.tile,{bg:r.tbg.color});render();persist();}
+  if(!isPro())return;
+  if(await dlg({heading:'Tile size',groups:[{key:'tile',label:'All tiles',numsOnly:true,nums:WH,values:state.theme.tile},{key:'tbg',label:'Tile background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.tile.bg}}]},r=>{state.theme.tile=Object.assign({},state.theme.tile,r.tile,{bg:r.tbg.color});},redraw))persist();
 }
 async function logoFromFile(file){
   if(!isAuthoring||!file)return;
@@ -90,21 +100,15 @@ async function logoFromFile(file){
     state.theme.logo=Object.assign({},state.theme.logo,{src:cv.toDataURL('image/png')});applyTheme();persist();
   }catch(e){alert('Logo could not be saved: '+e.message);}
 }
-async function editColor(key,heading,fallback){
-  const r=await openDialog({heading,groups:[{key:'c',label:heading,colorOnly:true,fallback,values:{color:state.theme[key]}}]});
-  if(r){state.theme[key]=r.c.color;applyTheme();persist();}
-}
 async function editTextStyle(key,heading){
-  const r=await openDialog({heading,groups:[{key:'t',label:heading,values:state.theme[key]}]});
-  if(r){state.theme[key]=r.t;render();persist();}
+  if(await dlg({heading,groups:[{key:'t',label:heading,values:state.theme[key]}]},r=>{state.theme[key]=r.t;},redraw))persist();
 }
 async function editCard(link){
   const cs=state.cardStyles[link]||{};
-  const r=await openDialog({heading:'Format card',groups:[{key:'name',label:'Card name',values:cs.name},{key:'status',label:'Status text',values:cs.status},{key:'bg',label:'Card background',colorOnly:true,fallback:'#ffffff',values:{color:cs.bg}}]});
-  if(r){state.cardStyles[link]={name:r.name,status:r.status,bg:r.bg.color};render();
-    try{if(!isAuthoring)throw new Error('Editing is only available in authoring mode.');tableau.extensions.settings.set('hub.cards',JSON.stringify(state.cardStyles));await tableau.extensions.settings.saveAsync();}catch(e){alert('Could not save: '+e.message);}}
+  const ok=await dlg({heading:'Format card',groups:[{key:'name',label:'Card name',values:cs.name},{key:'status',label:'Status text',values:cs.status},{key:'bg',label:'Card background',colorOnly:true,fallback:'#ffffff',values:{color:cs.bg}}]},
+    r=>{state.cardStyles[link]=Object.assign({},state.cardStyles[link],{name:r.name,status:r.status,bg:r.bg.color});},render);
+  if(ok){try{await saveAll();}catch(e){alert('Could not save: '+e.message);}}
 }
-
 function norm(v){ return String(v ?? '').trim(); }
 function safeLink(u){u=norm(u);return /^https?:\/\//i.test(u)?u:'#';}
 function rebuildRows(){
@@ -120,9 +124,9 @@ async function saveAll(){
 }
 async function saveManual(){return saveAll();}
 async function moveCard(id,cat){
-  const it=state.manual.find(m=>m.manualId===id);
-  if(!it||it['Dashboard Category']===cat) return;
-  it['Dashboard Category']=cat;
+  const it=state.manual.find(m=>m.manualId===id),k=groupKey();
+  if(!it||it[k]===cat) return;
+  it[k]=cat;
   try{await saveAll();}catch(e){alert('Could not save: '+e.message);}
   rebuildRows();render();
 }
@@ -171,7 +175,7 @@ function renderSummary(rows){
   const statuses=[...new Set(state.rows.map(r=>r.Status))];
   const items=[['Total',rows.length,accentFor('__all')],...statuses.map(s=>[s,rows.filter(r=>r.Status===s).length,accentFor(s)])];
   const w=t.tile.w,ts=[w?'flex:0 0 '+w+'px':'',t.tile.h?'height:'+t.tile.h+'px':'',t.tile.bg?'background:'+t.tile.bg:''].filter(Boolean).join(';');
-  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title hdr-box" data-label="Tile title" style="${styleStr(t.tileTitle)}"><span>${escapeHtml(lab)}</span><span class="hdr-tools author-only"><button data-sum="tileTitle" title="Edit title text">✎</button></span></div><div class="sum-num hdr-box" data-label="Tile number" style="${styleStr(t.tileNum)}"><span>${n} ${n===1?'dashboard':'dashboards'}</span><span class="hdr-tools author-only"><button data-sum="tileNum" title="Edit number text">✎</button></span></div><span class="hdr-tools author-only"><button data-sum="size" title="Tile size and background">✎</button></span></div>`).join('');
+  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title hdr-box" data-label="Tile title" style="${styleStr(t.tileTitle)}"><span>${escapeHtml(lab)}</span><span class="hdr-tools author-only"><button data-sum="tileTitle" title="Edit title text">✎</button></span></div><div class="sum-num hdr-box" data-label="Tile number" style="${styleStr(t.tileNum)}"><span>${n} ${n===1?'dashboard':'dashboards'}</span><span class="hdr-tools author-only"><button data-sum="tileNum" title="Edit number text">✎</button></span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size and background">✎</button></span></div>`).join('');
 }
 function render(){
   const sectors = [...new Set(state.rows.map(r=>r['Dashboard Tab Name']).filter(Boolean))];
@@ -193,12 +197,12 @@ function render(){
   let rows=secRows;
   if(state.status!=='All') rows=rows.filter(r=>r.Status===state.status);
   const q=(state.search[searchKey()]||'').trim().toLowerCase();if(q)rows=rows.filter(r=>String(r['Dashboard Name']).toLowerCase().includes(q));
-  const cats=groupBy(rows,'Dashboard Category');
+  const cats=groupBy(rows,groupKey());
   if(!rows.length){$('dashboardContent').innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
   if(state.listMode){$('dashboardContent').innerHTML=tableHtml(rows);
     $('dashboardContent').querySelectorAll('th[data-sort]').forEach(h=>h.addEventListener('click',()=>{const k=h.dataset.sort;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:1};render();}));return;}
-  $('dashboardContent').innerHTML=Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div>${state.listMode?listHtml(items):`<div class="card-grid" style="${gridStyle()}">${items.map(cardHtml).join('')}</div>`}</section>`).join('');
-  $('dashboardContent').querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Category heading text')));
+  $('dashboardContent').innerHTML='<div class="groups '+(arrange()==='board'?'board':'stack')+'">'+Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <span class="grp-count">${items.length}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="card-grid" style="${gridStyle()}">${items.map(cardHtml).join('')}</div></section>`).join('')+'</div>';
+  $('dashboardContent').querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Group heading text')));
   $('dashboardContent').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
     $('dashboardContent').querySelectorAll('.dashboard-card[draggable]').forEach(c=>{
@@ -218,7 +222,7 @@ function render(){
 function cardHtml(r){
   const cs=state.cardStyles[r['Dashboard Link']]||{};const link=safeLink(r['Dashboard Link']); const img=imageFor(r); const title=r['Dashboard Name'];
   const status=r.Status;
-  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button><select data-span="${escapeHtml(link)}" title="Card width">${spanOpts(cs.span)}</select></div>`:''}</article>`;
+  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button>${isPro()?'<select data-span="'+escapeHtml(link)+'" title="Card width">'+spanOpts(cs.span)+'</select>':''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -326,22 +330,26 @@ async function restoreBackup(text){
 async function csvDialog(){
   if(!isAuthoring)return;
   try{
-    const opts={width:560,height:isPro()?620:380};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const opts={width:560,height:isPro()?600:330};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('csv.html',location.href).href,JSON.stringify({count:allRows().length,pro:isPro()}),opts);
     const r=JSON.parse(res||'{}');
-    if(r.action==='export')exportCsv();else if(r.action==='backup')exportBackup();
+    if(r.action==='export')(r.format==='json'?exportBackup:exportCsv)();
     else if(r.action==='import'&&isPro())await(/\.json$/i.test(r.name||'')?restoreBackup(r.text):importCsv(r.text));
   }catch(e){console.warn('CSV dialog closed or failed:',e);}
 }
 $('csvBtn').addEventListener('click',csvDialog);
 /* ---- layout helpers ---- */
-const PRESETS={compact:{id:'compact',min:190,gap:10,ratio:.5,max:140},standard:{id:'standard',min:245,gap:15,ratio:.5625,max:220},spacious:{id:'spacious',min:320,gap:22,ratio:.5625,max:300}};
-function lay(){return PRESETS[(state.theme.layout||{}).preset]||PRESETS.standard;}
-function colsNow(){const w=$('dashboardContent').clientWidth||900,p=state.theme.layout&&state.theme.layout.perRow,L=lay();return p?Math.min(p,Math.max(1,Math.floor((w+L.gap)/160))):Math.max(1,Math.floor((w+L.gap)/(L.min+L.gap)));}
-function gridStyle(){const L=lay(),w=$('dashboardContent').clientWidth||900,n=colsNow(),cw=(w-(n-1)*L.gap)/n;state.cols=n;return 'grid-template-columns:repeat('+n+',minmax(0,1fr));gap:'+L.gap+'px;--ph:'+Math.round(Math.max(90,Math.min(cw*L.ratio,L.max)))+'px';}
-function spanFor(cs){const n=colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
+const L_GAP=15,L_MIN=245;
+const arrange=()=>((state.theme.layout||{}).arrange==='board')?'board':'stacked';   /* stacked = groups in rows, board = groups in columns */
+const groupKey=()=>((state.theme.layout||{}).groupBy==='status')?'Status':'Dashboard Category';
+function colsNow(){const w=$('dashboardContent').clientWidth||900,p=isPro()&&state.theme.layout&&state.theme.layout.perRow;return p?Math.min(p,Math.max(1,Math.floor((w+L_GAP)/160))):Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP)));}
+function gridStyle(){
+  if(arrange()==='board'){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
+  const w=$('dashboardContent').clientWidth||900,n=colsNow(),cw=(w-(n-1)*L_GAP)/n;state.cols=n;
+  return 'grid-template-columns:repeat('+n+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
+}
+function spanFor(cs){if(!isPro()||arrange()==='board')return 1;const n=colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
 function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
-function listHtml(items){return '<div class="hub-list">'+items.map(r=>{const l=escapeHtml(safeLink(r['Dashboard Link']));return `<a class="list-row" href="${l}" target="_blank" rel="noopener noreferrer"><span class="list-main"><span class="list-name">${escapeHtml(r['Dashboard Name'])}</span>${r.Description?`<span class="list-desc">${escapeHtml(r.Description)}</span>`:''}</span><span class="status ${statusClass(r.Status)}" style="${statusInline(r.Status)}">${escapeHtml(r.Status)}</span><span class="list-go">↗</span></a>`;}).join('')+'</div>';}
 state.sort={k:'Dashboard Name',d:1};
 function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
@@ -397,24 +405,24 @@ async function initLink(){
   }
   regWrite();
 }
-function applyLicense(){const p=isPro();$('viewToggleBtn').hidden=!p;$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
+function applyLicense(){const p=isPro();document.body.classList.toggle('free',!p);$('csvBtn').textContent=p?'Export / Import CSV':'Export CSV';$('viewToggleBtn').hidden=!p;$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
 async function editColors(){
-  const t=state.theme,C=[
-    ['Page background','#f5f7fa',()=>t.pageBg,v=>t.pageBg=v],
-    ['Header background','#ffffff',()=>t.headerBg,v=>t.headerBg=v],
-    ['Title text','#1f2937',()=>t.title.color,v=>t.title.color=v],
-    ['Description text','#6b7280',()=>t.desc.color,v=>t.desc.color=v],
-    ['Accent (links and active tab)','#344f73',()=>t.accent,v=>t.accent=v],
-    ['Tab text','#596579',()=>t.tabs.color,v=>t.tabs.color=v],
-    ['Category headings','#7b8492',()=>t.headings.color,v=>t.headings.color=v],
-    ['Summary background','#ffffff',()=>t.summary.bg,v=>t.summary.bg=v],
-    ['Summary tile background','#ffffff',()=>t.tile.bg,v=>t.tile.bg=v],
-    ['Summary tile titles','#6b7280',()=>t.tileTitle.color,v=>t.tileTitle.color=v],
-    ['Summary tile numbers','#27364b',()=>t.tileNum.color,v=>t.tileNum.color=v]];
-  const r=await openDialog({heading:'Colors',groups:C.map((c,i)=>({key:'c'+i,label:c[0],colorOnly:true,fallback:c[1],values:{color:c[2]()}}))});
-  if(r){C.forEach((c,i)=>c[3](r['c'+i].color||''));applyTheme();render();persist();}
+  const T=()=>state.theme,C=[
+    ['Page background','#f5f7fa',()=>T().pageBg,v=>T().pageBg=v],
+    ['Header background','#ffffff',()=>T().headerBg,v=>T().headerBg=v],
+    ['Title text','#1f2937',()=>T().title.color,v=>T().title.color=v],
+    ['Description text','#6b7280',()=>T().desc.color,v=>T().desc.color=v],
+    ['Accent (links and active tab)','#344f73',()=>T().accent,v=>T().accent=v],
+    ['Tab text','#596579',()=>T().tabs.color,v=>T().tabs.color=v],
+    ['Group headings','#7b8492',()=>T().headings.color,v=>T().headings.color=v],
+    ['Summary background','#ffffff',()=>T().summary.bg,v=>T().summary.bg=v],
+    ['Summary tile background','#ffffff',()=>T().tile.bg,v=>T().tile.bg=v],
+    ['Summary tile titles','#6b7280',()=>T().tileTitle.color,v=>T().tileTitle.color=v],
+    ['Summary tile numbers','#27364b',()=>T().tileNum.color,v=>T().tileNum.color=v]];
+  if(await dlg({heading:'Colors',groups:C.map((c,i)=>({key:'c'+i,label:c[0],colorOnly:true,fallback:c[1],values:{color:c[2]()}}))},r=>C.forEach((c,i)=>c[3](r['c'+i].color||'')),redraw))persist();
 }
-$('layoutSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{preset:e.target.value});applyTheme();render();persist();});
+$('layoutSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{arrange:e.target.value});render();persist();});
+$('groupSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{groupBy:e.target.value});render();persist();});
 /* License switch - testing only. Persisted in the workbook. */
 $('licenseSel').addEventListener('change',async e=>{
   if(!isAuthoring)return;

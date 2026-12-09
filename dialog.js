@@ -13,28 +13,19 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       if(!g.colorOnly) html+='<div class="field"><label>Size (px)</label><input id="'+id+'s" type="number" min="8" max="72" placeholder="Default" value="'+esc(v.size)+'"></div>';
       html+='</div>';
       if(!g.colorOnly){
-        html+='<div class="field"'+(p.noFont?' hidden':'')+'><label>Font</label><select id="'+id+'f">'+FONTS.map(f=>'<option value="'+esc(f[1])+'"'+(f[1]===(v.font||'')?' selected':'')+'>'+f[0]+'</option>').join('')+'</select></div><div class="preview" id="'+id+'p">Sample text</div>';
+        html+='<div class="field"><label>Font</label><select id="'+id+'f">'+FONTS.map(f=>'<option value="'+esc(f[1])+'"'+(f[1]===(v.font||'')?' selected':'')+'>'+f[0]+'</option>').join('')+'</select></div><div class="preview" id="'+id+'p">Sample text</div>';
       }
     }
     if(g.nums&&g.nums.length) html+='<div class="grid">'+g.nums.map(n=>'<div class="field"><label>'+esc(n.label)+'</label><input id="'+id+'n_'+n.key+'" type="number" min="0" placeholder="Auto" value="'+esc(v[n.key])+'"></div>').join('')+'</div>';
     html+='</div>';
   });
   $('fields').innerHTML=html;
-  p.groups.forEach((g,i)=>{const id='g'+i;
-    if($(id+'d')) $(id+'d').onchange=()=>{$(id+'c').disabled=$(id+'d').checked;upd();};
-    if($(id+'c')) $(id+'c').oninput=upd;
-    if($(id+'f')) $(id+'f').onchange=upd;
-    if($(id+'s')) $(id+'s').oninput=upd;
-    if($(id+'t')) $(id+'t').oninput=upd;
-  });
   function upd(){p.groups.forEach((g,i)=>{const id='g'+i,pv=$(id+'p');if(!pv)return;
     pv.textContent=(g.allowText&&$(id+'t').value.trim())||'Sample text';
     pv.style.color=$(id+'d').checked?'':$(id+'c').value;
     pv.style.fontFamily=$(id+'f').value;
     pv.style.fontSize=Math.min(Number($(id+'s').value)||14,32)+'px';});}
-  upd();
-  $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
-  $('save').onclick=()=>{
+  function collect(){
     const out={};
     p.groups.forEach((g,i)=>{const id='g'+i;const o={};
       if(!g.numsOnly) o.color=$(id+'d').checked?'':$(id+'c').value;
@@ -42,6 +33,17 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       (g.nums||[]).forEach(n=>{const x=$(id+'n_'+n.key).value;o[n.key]=x===''?null:Number(x);});
       if(!g.colorOnly&&!g.numsOnly){o.font=$(id+'f').value;o.size=Number($(id+'s').value)||null;}
       out[g.key]=o;});
-    tableau.extensions.ui.closeDialog(JSON.stringify(out));
-  };
+    return out;
+  }
+  /* live preview: tell the hub about every change as it happens */
+  const ch=window.BroadcastChannel?new BroadcastChannel('navhub-live'):null;
+  const live=()=>{if(ch)ch.postMessage({live:collect()});};
+  p.groups.forEach((g,i)=>{const id='g'+i;
+    if($(id+'d')) $(id+'d').onchange=()=>{$(id+'c').disabled=$(id+'d').checked;};});
+  const f=$('fields');
+  f.addEventListener('input',()=>{upd();live();});
+  f.addEventListener('change',()=>{upd();live();});
+  upd();
+  $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');
+  $('save').onclick=()=>tableau.extensions.ui.closeDialog(JSON.stringify(collect()));
 });
