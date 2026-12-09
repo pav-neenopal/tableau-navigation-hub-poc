@@ -10,15 +10,16 @@ state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.
 function styleStr(s){s=s||{};const p=[];if(s.color)p.push('color:'+s.color);if(s.font&&isPro())p.push('font-family:'+s.font);if(s.size)p.push('font-size:'+s.size+'px');return escapeHtml(p.join(';'));}
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
-/* Container border: derived from the page background so containers always stand out.
-   Light background -> darker shade of it, dark background -> lighter shade of it. */
-function containerBorder(bg){
+/* Container colours, both derived from the page background so containers stand out from it and from the cards.
+   Light background -> darker border and a slightly darker fill; dark background -> lighter border and a slightly lighter fill. */
+function containerColors(bg){
   const m=/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(bg||'').trim());let h=m?m[1]:'f5f7fa';
   if(h.length===3)h=h.split('').map(c=>c+c).join('');
   const rgb=[0,2,4].map(i=>parseInt(h.substr(i,2),16));
   const lin=rgb.map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});
-  const light=(.2126*lin[0]+.7152*lin[1]+.0722*lin[2])>.4,to=light?0:255,k=light?.2:.32;
-  return 'rgb('+rgb.map(v=>Math.round(v+(to-v)*k)).join(',')+')';
+  const light=(.2126*lin[0]+.7152*lin[1]+.0722*lin[2])>.4,to=light?0:255;
+  const mix=k=>'rgb('+rgb.map(v=>Math.round(v+(to-v)*k)).join(',')+')';
+  return {border:mix(light?.2:.32),fill:mix(light?.09:.12)};
 }
 function applyTheme(){
   const t=state.theme,r=document.documentElement.style;
@@ -38,9 +39,8 @@ function applyTheme(){
   t.headerBg?r.setProperty('--header-bg',t.headerBg):r.removeProperty('--header-bg');
   t.pageBg?r.setProperty('--page-bg',t.pageBg):r.removeProperty('--page-bg');
   t.accent?r.setProperty('--accent',t.accent):r.removeProperty('--accent');
-  r.setProperty('--container-border',containerBorder(t.pageBg));
-  $('layoutSel').value=arrange();$('groupSel').value=groupKey()==='Status'?'status':'group';
-  $('perRowSel').value=String((t.layout&&t.layout.perRow)||'');
+  {const cc=containerColors(t.pageBg);r.setProperty('--container-border',cc.border);r.setProperty('--container-fill',cc.fill);}
+  $('layoutSel').value=arrange();$('groupSel').value=groupKey()==='Status'?'status':'group';$('alignSel').value=fitMode()?'fit':'fixed';
 }
 function mergeTheme(t){const m=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile','tileTitle','tileNum','tabs','headings'].forEach(k=>{m[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});return m;}
 async function saveTheme(){
@@ -116,7 +116,7 @@ async function editTextStyle(key,heading){
 }
 async function editCard(link){
   const cs=state.cardStyles[link]||{};
-  const ok=await dlg({heading:'Format card',groups:[{key:'name',label:'Card name',values:cs.name},{key:'status',label:'Status text',values:cs.status},{key:'bg',label:'Card background',colorOnly:true,fallback:'#ffffff',values:{color:cs.bg}}]},
+  const ok=await dlg({heading:'Format card',groups:[{key:'name',label:'Card name',values:cs.name},{key:'status',label:'Tag text',values:cs.status},{key:'bg',label:'Card background',colorOnly:true,fallback:'#ffffff',values:{color:cs.bg}}]},
     r=>{state.cardStyles[link]=Object.assign({},state.cardStyles[link],{name:r.name,status:r.status,bg:r.bg.color});},render);
   if(ok){try{await saveAll();}catch(e){alert('Could not save: '+e.message);}}
 }
@@ -212,7 +212,7 @@ function render(){
   if(!rows.length){$('dashboardContent').innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
   if(state.listMode){$('dashboardContent').innerHTML=tableHtml(rows);
     $('dashboardContent').querySelectorAll('th[data-sort]').forEach(h=>h.addEventListener('click',()=>{const k=h.dataset.sort;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:1};render();}));return;}
-  $('dashboardContent').innerHTML='<div class="groups '+(arrange()==='board'?'board':'stack')+'">'+Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <span class="grp-count">${items.length}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="card-grid" style="${gridStyle()}">${items.map(cardHtml).join('')}</div></section>`).join('')+'</div>';
+  $('dashboardContent').innerHTML='<div class="groups '+(arrange()==='board'?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <span class="grp-count">${items.length}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="card-grid" style="${gridStyle(items.length)}">${items.map(r=>cardHtml(r,items.length)).join('')}</div></section>`).join('')+'</div>';
   $('dashboardContent').querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Group heading text')));
   $('dashboardContent').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
@@ -230,10 +230,10 @@ function render(){
   $('dashboardContent').querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
   $('dashboardContent').querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
 }
-function cardHtml(r){
+function cardHtml(r,cnt){
   const cs=state.cardStyles[r['Dashboard Link']]||{};const link=safeLink(r['Dashboard Link']); const img=imageFor(r); const title=r['Dashboard Name'];
-  const status=r.Status;
-  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="status ${statusClass(status)}" style="${statusInline(status)};${styleStr(cs.status)}">${escapeHtml(status)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button>${isPro()?'<select data-span="'+escapeHtml(link)+'" title="Card width">'+spanOpts(cs.span)+'</select>':''}</div>`:''}</article>`;
+  const byStatus=groupKey()==='Status',tag=byStatus?(r['Dashboard Category']||'General'):r.Status;
+  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)+';'}${styleStr(cs.status)}" title="${byStatus?'Group':'Status'}">${escapeHtml(tag)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button>${isPro()?'<select data-span="'+escapeHtml(link)+'" title="Card width">'+spanOpts(cs.span)+'</select>':''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -350,16 +350,20 @@ async function csvDialog(){
 }
 $('csvBtn').addEventListener('click',csvDialog);
 /* ---- layout helpers ---- */
-const L_GAP=15,L_MIN=245;
+const L_GAP=15,L_MIN=245,L_FIXED=260,CONT_PAD=40;
+const fitMode=()=>((state.theme.layout||{}).fit==='fit');   /* fixed = card size never changes, fit = cards stretch to the container */
+function innerW(){return Math.max(240,($('dashboardContent').clientWidth||900)-CONT_PAD);}
 const arrange=()=>((state.theme.layout||{}).arrange==='board')?'board':'stacked';   /* stacked = groups in rows, board = groups in columns */
 const groupKey=()=>((state.theme.layout||{}).groupBy==='status')?'Status':'Dashboard Category';
-function colsNow(){const w=$('dashboardContent').clientWidth||900,p=isPro()&&state.theme.layout&&state.theme.layout.perRow;return p?Math.min(p,Math.max(1,Math.floor((w+L_GAP)/160))):Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP)));}
-function gridStyle(){
+function colsNow(){const w=innerW();return fitMode()?Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP))):Math.max(1,Math.floor((w+L_GAP)/(L_FIXED+L_GAP)));}
+function gridStyle(count){
   if(arrange()==='board'){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
-  const w=$('dashboardContent').clientWidth||900,n=colsNow(),cw=(w-(n-1)*L_GAP)/n;state.cols=n;
-  return 'grid-template-columns:repeat('+n+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
+  const n=colsNow();state.cols=n;
+  if(!fitMode())return 'grid-template-columns:repeat(auto-fill,'+L_FIXED+'px);justify-content:start;gap:'+L_GAP+'px;--ph:146px';
+  const c=Math.max(1,Math.min(n,count||1)),cw=(innerW()-(c-1)*L_GAP)/c;
+  return 'grid-template-columns:repeat('+c+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
 }
-function spanFor(cs){if(!isPro()||arrange()==='board')return 1;const n=colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
+function spanFor(cs,cnt){if(!isPro()||arrange()==='board')return 1;const n=fitMode()?Math.max(1,Math.min(colsNow(),cnt||1)):colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
 function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
 state.sort={k:'Dashboard Name',d:1};
 function searchKey(){return state.listMode?'__list':state.activeSector;}
@@ -372,7 +376,6 @@ function tableHtml(rows){
 }
 function viewBtn(){$('viewToggleBtn').textContent=state.listMode?'View: List':'View: Cards';}
 $('nameSearch').addEventListener('input',e=>{state.search[searchKey()]=e.target.value;render();});
-$('perRowSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{perRow:Number(e.target.value)||null});persist();render();});
 $('viewToggleBtn').addEventListener('click',async()=>{if(!isAuthoring||!isPro())return;state.listMode=!state.listMode;state.lastTab=null;viewBtn();try{const S=tableau.extensions.settings;S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(e){alert('Could not save: '+e.message);}render();});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(colsNow()!==state.cols)render();},150);});
 /* ---- detect another Navigation Hub in this workbook (shared via same-browser localStorage, authoring only) ---- */
@@ -433,6 +436,7 @@ async function editColors(){
   if(await dlg({heading:'Colors',groups:C.map((c,i)=>({key:'c'+i,label:c[0],colorOnly:true,fallback:c[1],values:{color:c[2]()}}))},r=>C.forEach((c,i)=>c[3](r['c'+i].color||'')),redraw))persist();
 }
 $('layoutSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{arrange:e.target.value});render();persist();});
+$('alignSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{fit:e.target.value});render();persist();});
 $('groupSel').addEventListener('change',e=>{state.theme.layout=Object.assign({},state.theme.layout,{groupBy:e.target.value});render();persist();});
 /* License switch - testing only. Persisted in the workbook. */
 $('licenseSel').addEventListener('change',async e=>{
