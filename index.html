@@ -22,6 +22,7 @@
     </div>
     <div class="toolbar">
       <button id="addDashBtn" class="secondary author-only">＋ Add dashboard</button>
+      <button id="hierBtn" class="secondary author-only">Hierarchy levels</button>
       <button id="csvBtn" class="secondary author-only">Export CSV</button>
       <select id="layoutSel" class="secondary author-only" title="Stacked: groups one under another. Board: groups side by side as columns."><option value="stacked">Layout: Stacked</option><option value="board">Layout: Board</option></select>
       <select id="alignSel" class="secondary author-only" title="Fixed: card size never changes. Fit: cards stretch to fill their container."><option value="fixed">Cards: Fixed size</option><option value="fit">Cards: Fit container</option></select>
@@ -42,7 +43,7 @@
     <div id="summaryTiles" class="summary-tiles"></div>
     <span class="hdr-tools author-only pro-only"><button id="summaryLayoutBtn" title="Summary layout">✎</button></span>
   </section>
-  <div class="filter-bar"><input id="nameSearch" type="search" placeholder="Search dashboards by name…" aria-label="Search dashboards"><div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div></div>
+  <div class="filter-bar"><input id="nameSearch" type="search" placeholder="Search dashboards by name…" aria-label="Search dashboards"><div id="statusFilter" class="status-filter" role="group" aria-label="Filter by status"></div><button id="treeBtn" class="secondary tree-btn" title="See how dashboards are organised"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3" cy="3" r="1.6"/><circle cx="13" cy="8" r="1.6"/><circle cx="13" cy="13" r="1.6"/><path d="M3 4.6V13h8.4M3 8h8.4"/></svg>Hierarchy</button></div>
   <main id="dashboardContent"><div class="loading">Loading dashboards…</div></main>
   <footer><span id="brandBadge">Powered by MakerName</span><span id="dataState">Waiting for Tableau…</span></footer>
   <input id="imagePicker" type="file" accept="image/png,image/jpeg,image/webp" hidden />

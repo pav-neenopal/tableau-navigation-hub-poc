@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><title>Hierarchy levels</title>
+<script src="tableau.extensions.1.latest.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1f2937;background:#f4f6f9}
+.wrap{display:flex;flex-direction:column;height:100vh}.head{padding:14px 18px;background:#fff;border-bottom:1px solid #e3e7ed}.head h2{margin:0;font-size:16px;font-weight:650}
+.body{flex:1;overflow:auto;padding:14px 18px}.card{background:#fff;border:1px solid #e3e7ed;border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b7686}.card p{margin:6px 0;line-height:1.5}
+.foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:#fff;border-top:1px solid #e3e7ed}
+button,select{font:inherit}button{padding:7px 14px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;cursor:pointer;font-weight:600;color:#344054}
+button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:#27364b;color:#fff;border-color:#27364b}
+select{padding:7px 9px;border:1px solid #d0d5dd;border-radius:7px;background:#fff}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.arr{color:#9aa4b2;font-weight:700}
+.chip{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.chip.tab{background:#e8edff;color:#4058a8}.chip.group{background:#dff3ef;color:#13766b}.chip.leaf{background:#eef1f5;color:#586274}
+.lvl{list-style:none;margin:0 0 10px;padding:0}.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef1f5}.row:last-child{border-bottom:0}
+.idx{font-weight:700;min-width:64px}.acts{margin-left:auto;display:flex;gap:4px}.acts button{padding:4px 9px}
+.hint{color:#6b7686;font-size:12px}
+.confirm{background:#fff8e6;border:1px solid #f2d98a;border-radius:9px;padding:10px 12px;line-height:1.5}.confirm .b{display:flex;gap:8px;margin-top:8px}
+</style></head><body><div class="wrap"><div class="head"><h2>Hierarchy levels</h2></div><div class="body" id="body"></div><div class="foot" id="foot"></div></div><script src="hier.js"></script></body></html>

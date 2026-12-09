@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><title>Hierarchy</title>
+<script src="tableau.extensions.1.latest.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1f2937;background:#f4f6f9}
+.wrap{display:flex;flex-direction:column;height:100vh}
+.head{padding:14px 18px 12px;background:#fff;border-bottom:1px solid #e3e7ed}.head h2{margin:0 0 2px;font-size:16px;font-weight:650}.sum{color:#6b7686;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}.arr{color:#9aa4b2;font-weight:700}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.chip.tab{background:#e8edff;color:#4058a8}.chip.group{background:#dff3ef;color:#13766b}.chip.leaf{background:#eef1f5;color:#586274}
+.bar{display:flex;gap:8px;padding:10px 18px;align-items:center}
+.bar input{flex:1;min-width:0;padding:8px 12px;border:1px solid #d0d5dd;border-radius:999px;font:inherit;background:#fff}.bar input:focus{outline:2px solid #2f80ed44;border-color:#2f80ed}
+button{font:inherit;cursor:pointer}.bar button{padding:7px 12px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;font-weight:600;color:#344054;white-space:nowrap}
+.tree{flex:1;overflow:auto;padding:2px 18px 18px}
+.node{margin:2px 0}
+.nh{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:#fff;border:1px solid #e3e7ed;border-radius:9px;padding:8px 11px;transition:background .15s,border-color .15s,box-shadow .15s}
+.nh:hover{background:#f8fafc;border-color:#cdd5e0;box-shadow:0 1px 3px #1018280d}
+.caret{display:inline-block;width:12px;color:#8a94a3;font-size:11px;transition:transform .22s ease}.node.open>.nh .caret{transform:rotate(90deg)}
+.lvb{font-size:10px;font-weight:800;padding:2px 6px;border-radius:5px;letter-spacing:.3px}.lvb.tab{background:#e8edff;color:#4058a8}.lvb.group{background:#dff3ef;color:#13766b}
+.nm{flex:1;min-width:0;font-weight:650;color:#27364b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct{font-size:11px;font-weight:700;color:#6b7686;background:#eef1f5;border-radius:999px;padding:2px 8px}
+.kids{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s ease}.node.open>.kids{grid-template-rows:1fr}
+.inner{overflow:hidden;min-height:0;margin-left:15px;padding-left:14px;border-left:2px solid #dde3ec}
+.node.open>.kids>.inner{padding-top:4px;padding-bottom:2px}
+.leaf{display:flex;align-items:center;gap:9px;padding:7px 10px;margin:2px 0;border-radius:8px;text-decoration:none;color:inherit;transition:background .15s}
+.leaf:hover{background:#eaf0fa}.dot{width:7px;height:7px;border-radius:50%;flex:none}
+.ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1f2937}
+.st{font-size:10px;font-weight:750;border-radius:999px;padding:3px 8px;white-space:nowrap}.go{color:#8a94a3;font-weight:700}
+.empty{padding:40px 10px;text-align:center;color:#8992a0}
+.foot{display:flex;justify-content:flex-end;padding:12px 18px;background:#fff;border-top:1px solid #e3e7ed}
+.foot button{padding:8px 18px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;font-weight:600;color:#344054}
+</style></head><body><div class="wrap">
+<div class="head"><h2>Hierarchy</h2><div class="sum" id="sum"></div><div class="legend" id="legend"></div></div>
+<div class="bar"><input id="q" type="search" placeholder="Find a dashboard…"><button id="exp">Expand all</button><button id="col">Collapse all</button></div>
+<div class="tree" id="tree"></div>
+<div class="foot"><button id="close">Close</button></div></div><script src="tree.js"></script></body></html>

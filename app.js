@@ -3,6 +3,13 @@
 const $ = (id) => document.getElementById(id);
 const state = { rows: [], sectors: [], activeSector: '', status: 'All', worksheetName: '', images: {}, pendingImageLink: '' };
 let isAuthoring=false;
+const LV_FIELDS=['Dashboard Tab Name','Dashboard Category','Dashboard Level 3','Dashboard Level 4'];   /* data slot of each level */
+const LV_DEFAULT=['Dashboards','General','General','General'];
+/* Hierarchy = ordered list of levels {slot,type}. type 'tab' = one value visible at a time (buttons), 'group' = always visible containers.
+   Free uses the first and last level only, as Tab -> Group. Pro uses all levels (up to 4) with any type. */
+function hierCfg(){const h=state.theme.hier;return(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&l.slot>=0&&l.slot<=3&&(l.type==='tab'||l.type==='group')))?h.map(l=>({slot:l.slot,type:l.type})):[{slot:0,type:'tab'},{slot:1,type:'group'}];}
+function levels(){const h=hierCfg();return isPro()?h:[{slot:h[0].slot,type:'tab'},{slot:h[h.length-1].slot,type:'group'}];}
+const lvVal=(r,l)=>norm(r[LV_FIELDS[l.slot]])||LV_DEFAULT[l.slot];
 const FREE_LIMIT=25;const isPro=()=>state.license==='pro';
 document.body.classList.add('viewer');
 const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:''};
@@ -19,7 +26,8 @@ function containerColors(bg){
   const lin=rgb.map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});
   const light=(.2126*lin[0]+.7152*lin[1]+.0722*lin[2])>.4,to=light?0:255;
   const mix=k=>'rgb('+rgb.map(v=>Math.round(v+(to-v)*k)).join(',')+')';
-  return {border:mix(light?.2:.32),fill:mix(light?.09:.12)};
+  const ks=[0,1,2,3];   /* one shade per nesting depth, so inner containers differ from the ones around them */
+  return {light,fill:ks.map(k=>mix(light?.09+.07*k:.12+.07*k)),border:ks.map(k=>mix(light?.2+.07*k:.32+.07*k))};
 }
 function applyTheme(){
   const t=state.theme,r=document.documentElement.style;
@@ -39,7 +47,10 @@ function applyTheme(){
   t.headerBg?r.setProperty('--header-bg',t.headerBg):r.removeProperty('--header-bg');
   t.pageBg?r.setProperty('--page-bg',t.pageBg):r.removeProperty('--page-bg');
   t.accent?r.setProperty('--accent',t.accent):r.removeProperty('--accent');
-  {const cc=containerColors(t.pageBg);r.setProperty('--container-border',cc.border);r.setProperty('--container-fill',cc.fill);}
+  {const cc=containerColors(t.pageBg);cc.fill.forEach((f,k)=>{r.setProperty('--cf'+k,f);r.setProperty('--cb'+k,cc.border[k]);});
+    /* default text colours follow the background so text stays readable on light and dark pages (custom text colours still win) */
+    const ink=lt=>lt?['#1f2937','#566072']:['#eef2f7','#b6c0ce'],pg=ink(cc.light),hd=ink(t.headerBg?containerColors(t.headerBg).light:cc.light);
+    r.setProperty('--ink',pg[0]);r.setProperty('--ink-soft',pg[1]);r.setProperty('--hdr-ink',hd[0]);r.setProperty('--hdr-ink-soft',hd[1]);}
   $('layoutSel').value=arrange();$('groupSel').value=groupKey()==='Status'?'status':'group';$('alignSel').value=fitMode()?'fit':'fixed';
 }
 function mergeTheme(t){const m=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile','tileTitle','tileNum','tabs','headings'].forEach(k=>{m[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});return m;}
@@ -134,10 +145,11 @@ async function saveAll(){
   await s.saveAsync();regWrite();
 }
 async function saveManual(){return saveAll();}
-async function moveCard(id,cat){
-  const it=state.manual.find(m=>m.manualId===id),k=groupKey();
-  if(!it||it[k]===cat) return;
-  it[k]=cat;
+async function moveCard(id,path){
+  const it=state.manual.find(m=>m.manualId===id);if(!it)return;
+  let changed=false;
+  path.forEach(([slot,v])=>{const f=slot==='status'?'Status':LV_FIELDS[slot];if(it[f]!==v){it[f]=v;changed=true;}});
+  if(!changed)return;
   try{await saveAll();}catch(e){alert('Could not save: '+e.message);}
   rebuildRows();render();
 }
@@ -146,9 +158,10 @@ async function addDashboard(editId){
   if(!editId&&!isPro()&&allRows().length>=FREE_LIMIT){alert('The Free plan supports up to '+FREE_LIMIT+' dashboards. Upgrade to Pro for unlimited dashboards.');return;}
   try{
     const cur=editId?state.manual.find(m=>m.manualId===editId):null;
-    const opts={width:560,height:740};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const L=levels(),opts={width:560,height:L.length>2?820:740};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
     const uniq=k=>[...new Set(state.rows.map(r=>r[k]))];
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({statuses:uniq('Status'),categories:uniq('Dashboard Category'),tabs:uniq('Dashboard Tab Name'),activeTab:state.activeSector,edit:cur?Object.assign({},cur):null,image:cur?(state.images[cur['Dashboard Link']]||''):''}),opts);
+    const lvs=L.map((l,i)=>({slot:l.slot,field:LV_FIELDS[l.slot],dflt:LV_DEFAULT[l.slot],label:'Level '+(i+1)+' ('+(l.type==='tab'?'Tab':'Group')+')',options:[...new Set(state.rows.map(r=>lvVal(r,l)))],def:i===0&&l.type==='tab'?state.activeSector:''}));
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,image:cur?(state.images[cur['Dashboard Link']]||''):''}),opts);
     const r=JSON.parse(res||'{}');
     if(!r.item) return;
     const img=r.item.image;delete r.item.image;
@@ -188,16 +201,49 @@ function renderSummary(rows){
   const w=t.tile.w,ts=[w?'flex:0 0 '+w+'px':'',t.tile.h?'height:'+t.tile.h+'px':'',t.tile.bg?'background:'+t.tile.bg:''].filter(Boolean).join(';');
   $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title hdr-box" data-label="Tile title" style="${styleStr(t.tileTitle)}"><span>${escapeHtml(lab)}</span><span class="hdr-tools author-only"><button data-sum="tileTitle" title="Edit title text">✎</button></span></div><div class="sum-num hdr-box" data-label="Tile number" style="${styleStr(t.tileNum)}"><span>${n} ${n===1?'dashboard':'dashboards'}</span><span class="hdr-tools author-only"><button data-sum="tileNum" title="Edit number text">✎</button></span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size and background">✎</button></span></div>`).join('');
 }
+let NARROW=false;   /* true when cards sit in a single narrow column (Board layout) */
+const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L).map(l=>lvVal(r,l)).join(' › ');};
+function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
+function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading" style="${styleStr(state.theme.headings)}"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="ctr-body">${inner}</div></section>`;}
+const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
+function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${rows.map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
+/* one level of the hierarchy: tab levels become a button row, group levels become nested containers */
+function lvHtml(rows,i,anc,path,dg,L,lastG,u){
+  if(i>=L.length)return leafHtml(rows,u);
+  const lv=L[i];
+  if(lv.type==='tab'){
+    if(i===0)return lvHtml(rows,1,[state.activeSector],[[lv.slot,state.activeSector]],dg,L,lastG,u);   /* root tabs live in the top tab bar */
+    const vals=[...new Set(rows.map(r=>lvVal(r,lv)))],key=anc.join('\u0001')+'|'+i;
+    let sel=state.sel[key];if(!vals.includes(sel))sel=state.sel[key]=vals[0];
+    return tabBar(key,vals,sel)+lvHtml(rows.filter(r=>lvVal(r,lv)===sel),i+1,anc.concat(sel),path.concat([[lv.slot,sel]]),dg,L,lastG,u);
+  }
+  const m=new Map();rows.forEach(r=>{const v=lvVal(r,lv);if(!m.has(v))m.set(v,[]);m.get(v).push(r);});
+  const board=arrange()==='board'&&i===lastG,side=dg>0&&!board,u2=u+(dg>0?36:0)+(side?156:0);
+  return groupsWrap(board,[...m].map(([v,rs])=>{const p=path.concat([[lv.slot,v]]);return ctrHtml(v,rs.length,p,dg,side,lvHtml(rs,i+1,anc.concat(v),p,dg+1,L,lastG,u2));}).join(''));
+}
+/* grouped by status: containers are statuses, extra tab levels stay as button rows, group levels become the lineage tag on each card */
+function statusHtml(rows,L){
+  let rs=rows,bars='',anc=L[0].type==='tab'?[state.activeSector]:[];
+  L.forEach((lv,i)=>{if(lv.type!=='tab'||i===0)return;
+    const vals=[...new Set(rs.map(r=>lvVal(r,lv)))],key='s'+anc.join('\u0001')+'|'+i;
+    let sel=state.sel[key];if(!vals.includes(sel))sel=state.sel[key]=vals[0];
+    bars+=tabBar(key,vals,sel);rs=rs.filter(r=>lvVal(r,lv)===sel);anc=anc.concat(sel);});
+  const m=new Map();rs.forEach(r=>{if(!m.has(r.Status))m.set(r.Status,[]);m.get(r.Status).push(r);});
+  return bars+groupsWrap(arrange()==='board',[...m].map(([s,x])=>ctrHtml(s,x.length,[['status',s]],0,false,leafHtml(x,0))).join(''));
+}
 function render(){
-  const sectors = [...new Set(state.rows.map(r=>r['Dashboard Tab Name']).filter(Boolean))];
-  state.sectors = sectors;
-  if(!sectors.includes(state.activeSector)) state.activeSector = sectors[0] || '';
+  const L=levels(),byStatus=groupKey()==='Status',root=L[0],content=$('dashboardContent');
+  const rootTab=root.type==='tab'&&!state.listMode,lastG=L.map(l=>l.type).lastIndexOf('group');
+  NARROW=arrange()==='board'&&(byStatus||lastG>=0);
+  const sectors=rootTab?[...new Set(state.rows.map(r=>lvVal(r,root)))]:[];
+  state.sectors=sectors;
+  if(rootTab){if(!sectors.includes(state.activeSector))state.activeSector=sectors[0]||'';}else state.activeSector='';
   if(state.lastTab!==searchKey()){state.lastTab=searchKey();$('nameSearch').value=state.search[searchKey()]||'';}
-  $('sectorTabs').hidden=state.listMode;
-  $('sectorTabs').innerHTML = sectors.map(s=>`<button class="sector-tab ${s===state.activeSector?'active':''}" data-sector="${escapeHtml(s)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(s)}</button>`).join('')+'<button class="edit-btn author-only" data-edit-tabs title="Edit tab text">✎</button>';
+  $('sectorTabs').hidden=!rootTab;
+  $('sectorTabs').innerHTML=rootTab?sectors.map(s=>`<button class="sector-tab ${s===state.activeSector?'active':''}" data-sector="${escapeHtml(s)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(s)}</button>`).join('')+'<button class="edit-btn author-only" data-edit-tabs title="Edit tab text">✎</button>':'';
   $('sectorTabs').querySelectorAll('[data-sector]').forEach(b=>b.addEventListener('click',()=>{state.activeSector=b.dataset.sector;render();}));
   const et=$('sectorTabs').querySelector('[data-edit-tabs]');if(et)et.addEventListener('click',()=>editTextStyle('tabs','Tab text'));
-  const secRows=state.listMode?state.rows:state.rows.filter(r=>r['Dashboard Tab Name']===state.activeSector);
+  const secRows=rootTab?state.rows.filter(r=>lvVal(r,root)===state.activeSector):state.rows;
   const statuses=[...new Set(secRows.map(r=>r.Status))];
   if(state.status!=='All'&&!statuses.includes(state.status)) state.status='All';
   $('statusFilter').innerHTML=['All',...statuses].map(s=>{const ac=accentFor(s==='All'?'__all':s),on=s===state.status;
@@ -208,32 +254,35 @@ function render(){
   let rows=secRows;
   if(state.status!=='All') rows=rows.filter(r=>r.Status===state.status);
   const q=(state.search[searchKey()]||'').trim().toLowerCase();if(q)rows=rows.filter(r=>String(r['Dashboard Name']).toLowerCase().includes(q));
-  const cats=groupBy(rows,groupKey());
-  if(!rows.length){$('dashboardContent').innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
-  if(state.listMode){$('dashboardContent').innerHTML=tableHtml(rows);
-    $('dashboardContent').querySelectorAll('th[data-sort]').forEach(h=>h.addEventListener('click',()=>{const k=h.dataset.sort;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:1};render();}));return;}
-  $('dashboardContent').innerHTML='<div class="groups '+(arrange()==='board'?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+Object.entries(cats).map(([cat,items])=>`<section data-cat="${escapeHtml(cat)}"><div class="category-heading" style="${styleStr(state.theme.headings)}">${escapeHtml(cat)} <span class="grp-count">${items.length}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="card-grid" style="${gridStyle(items.length)}">${items.map(r=>cardHtml(r,items.length)).join('')}</div></section>`).join('')+'</div>';
-  $('dashboardContent').querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Group heading text')));
-  $('dashboardContent').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
+  if(!rows.length){content.innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
+  if(state.listMode){content.innerHTML=tableHtml(rows);
+    content.querySelectorAll('th[data-sort]').forEach(h=>h.addEventListener('click',()=>{const k=h.dataset.sort;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:1};render();}));return;}
+  let html;
+  if(byStatus)html=statusHtml(rows,L);
+  else{html=lvHtml(rows,0,[],[],0,L,lastG,0);if(lastG<0)html='<section class="ctr d0 plain"><div class="ctr-body">'+html+'</div></section>';}
+  content.innerHTML=html;
+  content.querySelectorAll('[data-lvtab]').forEach(b=>b.addEventListener('click',()=>{state.sel[b.dataset.lvtab]=b.dataset.val;render();}));
+  content.querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Group heading text')));
+  content.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
-    $('dashboardContent').querySelectorAll('.dashboard-card[draggable]').forEach(c=>{
+    content.querySelectorAll('.dashboard-card[draggable]').forEach(c=>{
       c.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move';c.classList.add('dragging');});
       c.addEventListener('dragend',()=>c.classList.remove('dragging'));});
-    $('dashboardContent').querySelectorAll('section[data-cat]').forEach(sec=>{
-      sec.addEventListener('dragover',e=>{e.preventDefault();sec.classList.add('drop-over');});
+    content.querySelectorAll('section.ctr[data-path]').forEach(sec=>{
+      sec.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();content.querySelectorAll('.drop-over').forEach(x=>{if(x!==sec)x.classList.remove('drop-over');});sec.classList.add('drop-over');});
       sec.addEventListener('dragleave',e=>{if(!sec.contains(e.relatedTarget))sec.classList.remove('drop-over');});
-      sec.addEventListener('drop',e=>{e.preventDefault();sec.classList.remove('drop-over');moveCard(e.dataTransfer.getData('text/plain'),sec.dataset.cat);});});
+      sec.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();sec.classList.remove('drop-over');moveCard(e.dataTransfer.getData('text/plain'),JSON.parse(sec.dataset.path));});});
   }
-  $('dashboardContent').querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone){delete state.images[gone['Dashboard Link']];delete state.cardStyles[gone['Dashboard Link']];}state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
-  $('dashboardContent').querySelectorAll('[data-span]').forEach(s=>s.addEventListener('change',async()=>{const l=s.dataset.span;state.cardStyles[l]=Object.assign({},state.cardStyles[l],{span:s.value});try{await saveAll();}catch(e){alert('Could not save: '+e.message);}render();}));
-  $('dashboardContent').querySelectorAll('[data-format]').forEach(b=>b.addEventListener('click',()=>editCard(b.dataset.format)));
-  $('dashboardContent').querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
-  $('dashboardContent').querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
+  content.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone){delete state.images[gone['Dashboard Link']];delete state.cardStyles[gone['Dashboard Link']];}state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
+  content.querySelectorAll('[data-span]').forEach(s=>s.addEventListener('change',async()=>{const l=s.dataset.span;state.cardStyles[l]=Object.assign({},state.cardStyles[l],{span:s.value});try{await saveAll();}catch(e){alert('Could not save: '+e.message);}render();}));
+  content.querySelectorAll('[data-format]').forEach(b=>b.addEventListener('click',()=>editCard(b.dataset.format)));
+  content.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
+  content.querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
 }
 function cardHtml(r,cnt){
   const cs=state.cardStyles[r['Dashboard Link']]||{};const link=safeLink(r['Dashboard Link']); const img=imageFor(r); const title=r['Dashboard Name'];
-  const byStatus=groupKey()==='Status',tag=byStatus?(r['Dashboard Category']||'General'):r.Status;
-  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)+';'}${styleStr(cs.status)}" title="${byStatus?'Group':'Status'}">${escapeHtml(tag)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button>${isPro()?'<select data-span="'+escapeHtml(link)+'" title="Card width">'+spanOpts(cs.span)+'</select>':''}</div>`:''}</article>`;
+  const L=levels(),byStatus=groupKey()==='Status',tag=byStatus?lineage(r,L):r.Status,tip=byStatus?'Lineage: '+L.map(l=>lvVal(r,l)).join(' › '):'Status';
+  return `<article class="dashboard-card" data-id="${escapeHtml(r.manualId||'')}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(cs.bg)+';':''}grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)+';'}${styleStr(cs.status)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span><a class="open-link" draggable="false" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${escapeHtml(r.manualId||'')}">Edit</button><button data-del="${escapeHtml(r.manualId||'')}">Delete</button><button data-format="${escapeHtml(link)}">Format</button>${isPro()?'<select data-span="'+escapeHtml(link)+'" title="Card width">'+spanOpts(cs.span)+'</select>':''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -304,20 +353,25 @@ function csvDownload(name,rows){
 }
 const allRows=()=>state.sheetRows.concat(state.manual);
 function exportCsv(){
-  csvDownload('dashboards.csv',[['Tab Name','Group Name','Dashboard Name','Status','Link']].concat(allRows().map(r=>[r['Dashboard Tab Name'],r['Dashboard Category'],r['Dashboard Name'],r.Status,r['Dashboard Link']])));
+  const L=levels();
+  csvDownload('dashboards.csv',[L.map((l,i)=>'Level '+(i+1)).concat(['Dashboard Name','Status','Link'])].concat(allRows().map(r=>L.map(l=>lvVal(r,l)).concat([r['Dashboard Name'],r.Status,r['Dashboard Link']]))));
 }
 async function importCsv(text){
   if(!isAuthoring||!isPro()||!text)return;
   try{
     const t=csvParse(text);if(t.length<2)throw new Error('The file has no data rows.');
-    const h=t[0].map(x=>norm(x).toLowerCase().replace(/[^a-z]/g,'')),ix=k=>h.indexOf(k);
-    const I={tab:ix('tabname'),cat:ix('groupname'),name:ix('dashboardname'),st:ix('status'),link:ix('link')};
-    if(I.name<0||I.link<0)throw new Error('Required columns: Tab Name, Group Name, Dashboard Name, Status, Link');
+    const hd=t[0].map(x=>norm(x)),h=hd.map(x=>x.toLowerCase().replace(/[^a-z]/g,'')),ix=k=>h.indexOf(k);
+    const I={name:ix('dashboardname'),st:ix('status'),link:ix('link')},L=levels(),colFor=[];
+    hd.forEach((x,i)=>{const m=/^level\s*(\d+)/i.exec(x);if(m)colFor[+m[1]-1]=i;});
+    if(colFor[0]===undefined&&ix('tabname')>=0)colFor[0]=ix('tabname');      /* older files */
+    if(colFor[1]===undefined&&ix('groupname')>=0)colFor[1]=ix('groupname');
+    if(I.name<0||I.link<0)throw new Error('Required columns: Level 1 … Level '+L.length+', Dashboard Name, Status, Link');
     let add=0,upd=0,skip=0;
     t.slice(1).forEach((r,n)=>{
       const g=i=>i<0?'':norm(r[i]),link=g(I.link),name=g(I.name);
       if(!name||!/^https?:\/\//i.test(link)){skip++;return;}
-      const it={'Dashboard Tab Name':g(I.tab)||'Dashboards','Dashboard Category':g(I.cat)||'General','Dashboard Name':name,'Dashboard Link':link,Status:g(I.st)||'No status'};
+      const it={'Dashboard Name':name,'Dashboard Link':link,Status:g(I.st)||'No status'};
+      L.forEach((l,p)=>{it[LV_FIELDS[l.slot]]=(colFor[p]===undefined?'':g(colFor[p]))||LV_DEFAULT[l.slot];});
       const cur=state.manual.find(m=>m['Dashboard Link'].toLowerCase()===link.toLowerCase());
       if(cur){Object.assign(cur,it);upd++;}else{state.manual.push(Object.assign({manualId:'m'+Date.now()+'_'+n},it));add++;}
     });
@@ -352,26 +406,27 @@ $('csvBtn').addEventListener('click',csvDialog);
 /* ---- layout helpers ---- */
 const L_GAP=15,L_MIN=245,L_FIXED=260,CONT_PAD=40;
 const fitMode=()=>((state.theme.layout||{}).fit==='fit');   /* fixed = card size never changes, fit = cards stretch to the container */
-function innerW(){return Math.max(240,($('dashboardContent').clientWidth||900)-CONT_PAD);}
+function innerW(u){return Math.max(240,($('dashboardContent').clientWidth||900)-CONT_PAD-(u||0));}
 const arrange=()=>((state.theme.layout||{}).arrange==='board')?'board':'stacked';   /* stacked = groups in rows, board = groups in columns */
 const groupKey=()=>((state.theme.layout||{}).groupBy==='status')?'Status':'Dashboard Category';
-function colsNow(){const w=innerW();return fitMode()?Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP))):Math.max(1,Math.floor((w+L_GAP)/(L_FIXED+L_GAP)));}
-function gridStyle(count){
-  if(arrange()==='board'){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
-  const n=colsNow();state.cols=n;
+function colsNow(u){const w=innerW(u);return fitMode()?Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP))):Math.max(1,Math.floor((w+L_GAP)/(L_FIXED+L_GAP)));}
+function gridStyle(count,u){
+  if(NARROW){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
+  const n=colsNow(u);state.cols=n;
   if(!fitMode())return 'grid-template-columns:repeat(auto-fill,'+L_FIXED+'px);justify-content:start;gap:'+L_GAP+'px;--ph:146px';
-  const c=Math.max(1,Math.min(n,count||1)),cw=(innerW()-(c-1)*L_GAP)/c;
+  const c=Math.max(1,Math.min(n,count||1)),cw=(innerW(u)-(c-1)*L_GAP)/c;
   return 'grid-template-columns:repeat('+c+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
 }
-function spanFor(cs,cnt){if(!isPro()||arrange()==='board')return 1;const n=fitMode()?Math.max(1,Math.min(colsNow(),cnt||1)):colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
+function spanFor(cs,cnt){if(!isPro()||NARROW)return 1;const n=fitMode()?Math.max(1,Math.min(colsNow(),cnt||1)):colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
 function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
-state.sort={k:'Dashboard Name',d:1};
+state.sort={k:'n',d:1};state.sel={};
 function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
-  const cols=[['Dashboard Name','Dashboard Name'],['Tab','Dashboard Tab Name'],['Group','Dashboard Category'],['Status','Status']],k=state.sort.k,d=state.sort.d;
-  const sorted=rows.slice().sort((a,b)=>String(a[k]||'').localeCompare(String(b[k]||''),undefined,{sensitivity:'base'})*d);
-  return '<div class="table-wrap"><table class="hub-table"><thead><tr>'+cols.map(c=>`<th data-sort="${c[1]}">${c[0]}${k===c[1]?(d>0?' ▲':' ▼'):''}</th>`).join('')+'<th>Link</th></tr></thead><tbody>'
-    +sorted.map(r=>`<tr><td class="nm" title="${escapeHtml(r.Description||'')}">${escapeHtml(r['Dashboard Name'])}</td><td>${escapeHtml(r['Dashboard Tab Name']||'')}</td><td>${escapeHtml(r['Dashboard Category']||'')}</td><td><span class="status ${statusClass(r.Status)}" style="${statusInline(r.Status)}">${escapeHtml(r.Status)}</span></td><td><a class="open-link" href="${escapeHtml(safeLink(r['Dashboard Link']))}" target="_blank" rel="noopener noreferrer">Open ↗</a></td></tr>`).join('')
+  const L=levels(),cols=[['Dashboard Name','n',r=>r['Dashboard Name']]].concat(L.map((l,i)=>['Level '+(i+1)+' · '+(l.type==='tab'?'Tab':'Group'),'l'+i,r=>lvVal(r,l)])).concat([['Status','s',r=>r.Status]]);
+  const cur=cols.find(c=>c[1]===state.sort.k)||cols[0],d=state.sort.d;
+  const sorted=rows.slice().sort((a,b)=>String(cur[2](a)||'').localeCompare(String(cur[2](b)||''),undefined,{sensitivity:'base'})*d);
+  return '<div class="table-wrap"><table class="hub-table"><thead><tr>'+cols.map(c=>`<th data-sort="${c[1]}">${c[0]}${cur[1]===c[1]?(d>0?' ▲':' ▼'):''}</th>`).join('')+'<th>Link</th></tr></thead><tbody>'
+    +sorted.map(r=>`<tr><td class="nm" title="${escapeHtml(r.Description||'')}">${escapeHtml(r['Dashboard Name'])}</td>${L.map(l=>`<td>${escapeHtml(lvVal(r,l))}</td>`).join('')}<td><span class="status ${statusClass(r.Status)}" style="${statusInline(r.Status)}">${escapeHtml(r.Status)}</span></td><td><a class="open-link" href="${escapeHtml(safeLink(r['Dashboard Link']))}" target="_blank" rel="noopener noreferrer">Open ↗</a></td></tr>`).join('')
     +'</tbody></table></div>';
 }
 function viewBtn(){$('viewToggleBtn').textContent=state.listMode?'View: List':'View: Cards';}
@@ -445,5 +500,27 @@ $('licenseSel').addEventListener('change',async e=>{
   try{const S=tableau.extensions.settings;S.set('hub.license',state.license);S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(err){alert('Could not save: '+err.message);}
   state.lastTab=null;applyTheme();applyLicense();viewBtn();refresh();if(isPro())initLink();
 });
+async function hierDialog(){
+  if(!isAuthoring)return;
+  try{
+    const pro=isPro(),opts={width:520,height:pro?660:440};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const empty=[0,1,2,3].map(s=>state.manual.filter(r=>!norm(r[LV_FIELDS[s]])).length);
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT}),opts);
+    const r=JSON.parse(res||'{}');if(!r.hier||!pro)return;
+    state.theme.hier=r.hier;
+    (r.fill||[]).forEach(s=>state.manual.forEach(m=>{if(!norm(m[LV_FIELDS[s]]))m[LV_FIELDS[s]]=LV_DEFAULT[s];}));   /* confirmed in the dialog */
+    state.sel={};state.lastTab=null;
+    await saveAll();await saveTheme();rebuildRows();render();
+  }catch(e){console.warn('Hierarchy dialog closed or failed:',e);}
+}
+async function treeDialog(){
+  try{
+    const L=levels(),opts={width:540,height:680};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const items=state.rows.map(r=>({p:L.map(l=>lvVal(r,l)),name:r['Dashboard Name'],status:r.Status,color:accentFor(r.Status),link:safeLink(r['Dashboard Link'])}));
+    await tableau.extensions.ui.displayDialogAsync(new URL('tree.html',location.href).href,JSON.stringify({levels:L.map((l,i)=>({n:i+1,type:l.type})),items,hidden:allRows().length-state.rows.length}),opts);
+  }catch(e){console.warn('Tree dialog closed or failed:',e);}
+}
+$('hierBtn').addEventListener('click',hierDialog);
+$('treeBtn').addEventListener('click',treeDialog);
 initTableau();
 

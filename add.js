@@ -15,9 +15,9 @@ function combo(key,list,current,seed){
 }
 const val=key=>{const s=$('s'+key);return s.value==='__new__'?$('n'+key).value.trim():s.value;};
 tableau.extensions.initializeDialogAsync().then(op=>{
-  const P=JSON.parse(op),E=P.edit;
-  combo('Tab',P.tabs,E?E['Dashboard Tab Name']:P.activeTab);
-  combo('Cat',P.categories,E?E['Dashboard Category']:'');
+  const P=JSON.parse(op),E=P.edit,LV=P.levels||[];
+  $('lvls').innerHTML=LV.map(l=>'<div class="field"><label>'+esc(l.label)+'</label><select id="sL'+l.slot+'"></select><input id="nL'+l.slot+'" placeholder="New value" hidden></div>').join('');
+  LV.forEach(l=>combo('L'+l.slot,l.options,E?(E[l.field]||l.dflt):l.def,[l.dflt]));
   combo('Status',P.statuses,E?E.Status:'',['Live','Development','Review']);
   if(E){
     $('title').textContent='Edit dashboard';$('add').textContent='Save changes';
@@ -46,6 +46,8 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     err('');const link=$('fLink').value.trim(),name=$('fName').value.trim();
     if(!/^https?:\/\//i.test(link))return err('Enter the dashboard link, starting with https://');
     if(!name)return err('Enter a dashboard name.');
-    tableau.extensions.ui.closeDialog(JSON.stringify({item:{'Dashboard Tab Name':val('Tab')||'Dashboards','Dashboard Category':val('Cat')||'General','Dashboard Name':name,'Dashboard Link':link,Status:val('Status')||'No status',Description:$('fDesc').value.trim(),image}}));
+    const item={'Dashboard Name':name,'Dashboard Link':link,Status:val('Status')||'No status',Description:$('fDesc').value.trim(),image};
+    LV.forEach(l=>{item[l.field]=val('L'+l.slot)||l.dflt;});
+    tableau.extensions.ui.closeDialog(JSON.stringify({item}));
   };
 });
