@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const state = { rows: [], sectors: [], activeSector: '', status: 'All', worksheetName: '', images: {}, pendingImageLink: '' };
 let isAuthoring=false;
 const LV_FIELDS=['Dashboard Tab Name','Dashboard Category','Dashboard Level 3','Dashboard Level 4'];   /* data slot of each level */
-const TYPE_NAME={tab:'Switch',group:'Section'};   /* Switch = one value at a time via buttons, Section = always visible container */
+const TYPE_NAME={tab:'Tab',group:'Group'};   /* Tab = a row of tabs, one value shown at a time; Group = every value always visible in its own container */
 const LV_DEFAULT=['Dashboards','General','General','General'];
 /* Hierarchy = ordered list of levels {slot,type}. type 'tab' = one value visible at a time (buttons), 'group' = always visible containers.
    Free uses the first and last level only, as Tab -> Group. Pro uses all levels (up to 4) with any type. */

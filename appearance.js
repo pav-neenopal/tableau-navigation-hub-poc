@@ -13,9 +13,9 @@ const ICON={
   list:'<rect x="3" y="4" width="42" height="5" rx="2"/><rect x="3" y="13.5" width="42" height="5" rx="2"/><rect x="3" y="23" width="42" height="5" rx="2"/>'
 };
 const GROUPS=[
-  {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Sections in rows'],['board','Board','Sections as columns']]},
+  {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Groups in rows'],['board','Board','Groups as columns']]},
   {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Cards never resize'],['fit','Fit container','Cards fill the space']]},
-  {k:'groupBy',title:'Group by',opts:[['section','Section','Hierarchy sections'],['status','Status','One area per status']]},
+  {k:'groupBy',title:'Group by',opts:[['section','Group','Hierarchy groups'],['status','Status','One area per status']]},
   {k:'view',title:'View',opts:[['cards','Cards','Visual cards'],['list','List','Compact table']],pro:['list']}
 ];
 tableau.extensions.initializeDialogAsync().then(op=>{
@@ -34,7 +34,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     h+=`<div class="card"><h3>Dark mode</h3><div class="switch"><div class="t"><b>Dark mode ${P.pro?'':'<span class="pro" style="position:static;margin-left:6px">PRO</span>'}</b><span class="s">Switches the selected theme to its matching dark version.</span></div><button class="tg${isDark()?' on':''}" id="dm" ${P.pro?'':'disabled'} aria-label="Dark mode"></button></div></div>`;
     h+='<div class="card"><h3>Font</h3><div class="fonts">'+F.map((f,i)=>{const l=lock(i);
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
-      +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, switch buttons, section headings, card names and descriptions each keep their own size and weight.</p></div>';
+      +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
     GROUPS.forEach(g=>{
       h+=`<div class="card"><h3>${g.title}</h3><div class="opts">`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
         return `<button class="opt${A[g.k]===o[0]?' on':''}" data-k="${g.k}" data-v="${o[0]}" ${lk?'disabled':''}><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>${lk?PRO:''}</button>`;}).join('')+'</div></div>';

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 tableau.extensions.initializeDialogAsync().then(op=>{
-  const P=JSON.parse(op),LV=P.levels,TY={tab:'Switch',group:'Section'};
+  const P=JSON.parse(op),LV=P.levels,TY={tab:'Tab',group:'Group'};
   $('legend').innerHTML=LV.map(l=>`<span class="chip ${l.type}">Level ${l.n} · ${TY[l.type]}</span>`).join('<span class="arr">›</span>')+'<span class="arr">›</span><span class="chip leaf">Dashboards</span>';
   $('sum').textContent=P.items.length+' dashboard'+(P.items.length===1?'':'s')+' · '+LV.length+' levels'+(P.hidden?' · '+P.hidden+' more hidden on the Free plan':'');
   function build(items){
