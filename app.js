@@ -6,6 +6,10 @@ let isAuthoring=false;
 const LV_FIELDS=['Dashboard Tab Name','Dashboard Category','Dashboard Level 3','Dashboard Level 4'];   /* data slot of each level */
 const TYPE_NAME={tab:'Tab',group:'Group'};   /* Tab = a row of tabs, one value shown at a time; Group = every value always visible in its own container */
 const LV_DEFAULT=['Dashboards','General','General','General'];
+const cleanName=v=>String(v==null?'':v).replace(/[\u0000-\u001f]/g,'').trim().slice(0,40);
+function lvNames(){const n=state.theme&&state.theme.lvNames,o={};if(n&&typeof n==='object')[0,1,2,3].forEach(s=>{const v=cleanName(n[s]);if(v)o[s]=v;});return o;}
+const lvName=slot=>lvNames()[slot]||'';
+const lvLabel=(l,i)=>'Level '+(i+1)+(lvName(l.slot)?' \u00b7 '+lvName(l.slot):'')+' \u00b7 '+TYPE_NAME[l.type];   /* e.g. Level 1 \u00b7 Business Unit \u00b7 Tab */
 /* Hierarchy = ordered list of levels {slot,type}. type 'tab' = one value visible at a time (buttons), 'group' = always visible containers.
    Free uses the first and last level only, as Tab -> Group. Pro uses all levels (up to 4) with any type. */
 function hierCfg(){const h=state.theme.hier;return(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&l.slot>=0&&l.slot<=3&&(l.type==='tab'||l.type==='group')))?h.map(l=>({slot:l.slot,type:l.type})):[{slot:0,type:'tab'},{slot:1,type:'group'}];}
@@ -121,7 +125,7 @@ function applyTheme(){
   const has=pro&&!!t.logo.src,lb=$('logoBox');
   if(has)$('logoImg').src=t.logo.src;$('logoImg').hidden=!has;$('logoEmpty').hidden=has;$('logoRemoveBtn').hidden=!has;
   lb.hidden=!pro||(!has&&!isAuthoring);lb.style.height=px(t.logo.h||56);lb.style.width=px(t.logo.w);
-  const hb=$('headerBox');hb.style.borderRadius=px(t.header.radius);hb.style.height=px(t.header.height);hb.style.padding=px(t.header.padding);hb.style.margin=px(t.header.outer);
+  const hb=$('headerBox'),H0=DEFAULT_THEME.header;hb.style.borderRadius=px(H0.radius);hb.style.height=px(H0.height);hb.style.padding=px(H0.padding);hb.style.margin=px(H0.outer);   /* header layout is fixed */
   const sb=$('summaryBox'),s=t.summary;sb.style.borderRadius=px(s.radius);sb.style.height=px(s.height);sb.style.padding=px(s.padding);sb.style.margin=px(s.outer)+' '+px(s.outer)+' '+(s.outer?px(s.outer):'15px');
   /* colours come only from the selected theme: its light palette, or its dark palette when Pro dark mode is on */
   document.body.classList.toggle('dark',dm);
@@ -174,10 +178,6 @@ async function editDesc(){
 async function editLogoSize(){
   if(!isPro())return;
   if(await dlg({heading:'Logo size',groups:[{key:'logo',label:'Logo container',numsOnly:true,nums:WH,values:state.theme.logo}]},r=>{state.theme.logo=Object.assign({},state.theme.logo,r.logo);},redraw))persist();
-}
-async function editHeader(){
-  if(!isPro())return;
-  if(await dlg({heading:'Header layout',groups:[{key:'header',label:'Header container',numsOnly:true,nums:BOX,values:state.theme.header}]},r=>{state.theme.header=Object.assign({},state.theme.header,r.header);},redraw))persist();
 }
 async function editStatusColors(){
   const all=[...new Set(state.rows.map(r=>r.Status))];
@@ -261,7 +261,7 @@ async function accessDialog(){
   try{
     const H=hierCfg(),opts=dlgOpts(960,720);
     const items=dashGroups().map(vs=>{const p=vs[0];return{id:rid(p),name:p['Dashboard Name'],path:H.map(l=>lvVal(p,l)),users:p.Users||'',groups:p.UserGroups||''};});
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type})),enforce:accessOn()}),opts);
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),enforce:accessOn()}),opts);
     const r=JSON.parse(res||'{}');if(!r.entries)return;
     r.entries.forEach(e=>{const row=allRows().find(x=>rid(x)===e.id);if(!row)return;
       allRows().filter(x=>vKey(x)===vKey(row)).forEach(x=>{if(e.users)x.Users=e.users;else delete x.Users;if(e.groups)x.UserGroups=e.groups;else delete x.UserGroups;});});   /* every version shares the dashboard's access */
@@ -302,7 +302,7 @@ async function addDashboard(editId,tplId){
     const cur=editId?state.manual.find(m=>m.manualId===editId):null,tpl=tplId?state.manual.find(m=>m.manualId===tplId):null,src=cur||tpl;
     const L=levels(),opts=dlgOpts(560,(L.length>2?820:740)+(isPro()?90:0));
     const uniq=k=>[...new Set(state.rows.map(r=>r[k]))];
-    const lvs=L.map((l,i)=>({slot:l.slot,field:LV_FIELDS[l.slot],dflt:LV_DEFAULT[l.slot],label:'Level '+(i+1)+' ('+TYPE_NAME[l.type]+')',options:[...new Set(state.rows.map(r=>lvVal(r,l)))],def:i===0&&l.type==='tab'?state.activeSector:''}));
+    const lvs=L.map((l,i)=>({slot:l.slot,field:LV_FIELDS[l.slot],dflt:LV_DEFAULT[l.slot],label:lvLabel(l,i),options:[...new Set(state.rows.map(r=>lvVal(r,l)))],def:i===0&&l.type==='tab'?state.activeSector:''}));
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({pro:isPro(),versions:[...new Set(state.manual.map(m=>norm(m.Version)).filter(Boolean))],statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,tpl:tpl?Object.assign({},tpl):null,image:src?(state.images[primaryLinkFor(src)]||''):''}),opts);
     const r=JSON.parse(res||'{}');
     if(!r.item) return;
@@ -472,7 +472,6 @@ async function removeImage(link){delete state.images[link];try{await saveImages(
 $('editTitleBtn').addEventListener('click',editTitle);
 $('addDashBtn').addEventListener('click',()=>addDashboard());
 $('editDescBtn').addEventListener('click',editDesc);
-$('headerLayoutBtn').addEventListener('click',editHeader);
 $('logoSizeBtn').addEventListener('click',editLogoSize);
 $('logoUploadBtn').addEventListener('click',()=>{if(isAuthoring){$('logoPicker').value='';$('logoPicker').click();}});
 $('logoEmpty').addEventListener('click',()=>$('logoUploadBtn').click());
@@ -508,7 +507,7 @@ function csvDownload(name,rows){
 function exportCsv(){
   const L=levels(),pro=isPro(),seen=new Set();
   const rows=pro?allRows():allRows().filter(r=>{const k=vKey(r);if(seen.has(k))return false;seen.add(k);return true;});   /* Free: one row per dashboard, no versions */
-  csvDownload('dashboards.csv',[L.map((l,i)=>'Level '+(i+1)).concat(['Dashboard Name','Status','Link'],pro?['Version']:[])].concat(rows.map(r=>L.map(l=>lvVal(r,l)).concat([r['Dashboard Name'],r.Status,r['Dashboard Link']],pro?[norm(r.Version)]:[]))));
+  csvDownload('dashboards.csv',[L.map((l,i)=>'Level '+(i+1)+(lvName(l.slot)?' ('+lvName(l.slot)+')':'')).concat(['Dashboard Name','Status','Link'],pro?['Version']:[])].concat(rows.map(r=>L.map(l=>lvVal(r,l)).concat([r['Dashboard Name'],r.Status,r['Dashboard Link']],pro?[norm(r.Version)]:[]))));
 }
 async function importCsv(text){
   if(!isAuthoring||!isPro()||!text)return;
@@ -516,7 +515,7 @@ async function importCsv(text){
     const t=csvParse(text);if(t.length<2)throw new Error('The file has no data rows.');
     const hd=t[0].map(x=>norm(x)),h=hd.map(x=>x.toLowerCase().replace(/[^a-z]/g,'')),ix=k=>h.indexOf(k);
     const I={name:ix('dashboardname'),st:ix('status'),link:ix('link'),ver:ix('version')},L=levels(),colFor=[];
-    hd.forEach((x,i)=>{const m=/^level\s*(\d+)/i.exec(x);if(m)colFor[+m[1]-1]=i;});
+    const hn=[];hd.forEach((x,i)=>{const m=/^level\s*(\d+)(.*)$/i.exec(x);if(m){colFor[+m[1]-1]=i;hn[+m[1]-1]=cleanName(m[2].replace(/^[\s(\-\u2013:\u00b7|]+|[\s)]+$/g,''));}});
     if(colFor[0]===undefined&&ix('tabname')>=0)colFor[0]=ix('tabname');      /* older files */
     if(colFor[1]===undefined&&ix('groupname')>=0)colFor[1]=ix('groupname');
     if(I.name<0||I.link<0)throw new Error('Required columns: Level 1 … Level '+L.length+', Dashboard Name, Status, Link');
@@ -529,6 +528,8 @@ async function importCsv(text){
       const cur=state.manual.find(m=>m['Dashboard Link'].toLowerCase()===link.toLowerCase());
       if(cur){Object.assign(cur,it);upd++;}else{state.manual.push(Object.assign({manualId:'m'+Date.now()+'_'+n},it));add++;}
     });
+    const nm=lvNames();let nmc=false;L.forEach((l,p)=>{if(hn[p]&&!nm[l.slot]){nm[l.slot]=hn[p];nmc=true;}});
+    if(nmc){state.theme.lvNames=nm;await saveTheme();}   /* names from the CSV headers fill empty level names */
     await saveAll();await refresh();
     alert('Import done: '+add+' added, '+upd+' updated'+(skip?', '+skip+' skipped (missing name or valid https link)':'')+'.');
   }catch(e){alert('Import failed: '+e.message);}
@@ -558,6 +559,7 @@ function cleanTheme(t,warn){
   o.dark=!!t.dark;
   const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group'};
   const h=t.hier;if(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&[0,1,2,3].includes(l.slot)&&(l.type==='tab'||l.type==='group'))&&new Set(h.map(l=>l.slot)).size===h.length)o.hier=h.map(l=>({slot:l.slot,type:l.type}));
+  o.lvNames={};{const ln=t.lvNames&&typeof t.lvNames==='object'?t.lvNames:{};[0,1,2,3].forEach(s=>{const v=cleanName(ln[s]);if(v)o.lvNames[s]=v;});}
   o.access={on:!!(t.access&&t.access.on)};
   return o;
 }
@@ -623,7 +625,7 @@ async function transferDialog(focus){
   try{
     const pro=isPro(),opts=dlgOpts(620,pro?780:470);
     const size=o=>new Blob([JSON.stringify(buildPackage(o))]).size;
-    const info={pro,version:PKG_VERSION,focus:focus==='import'?'import':'export',count:allRows().length,levels:levels().length,
+    const info={pro,version:PKG_VERSION,focus:focus==='import'?'import':'export',count:allRows().length,levels:levels().length,lvNames:levels().map(l=>lvName(l.slot)),
       current:{title:state.theme.title.text||'Navigation Hub',dashboards:dashCount(),rows:state.manual.length},
       themes:THEMES.map(t=>({id:t.id,name:t.name})),fonts:FONTS.map(f=>({id:f.id,name:f.name}))};
     if(pro)Object.assign(info.current,{images:Object.keys(state.images).length+(state.theme.logo&&state.theme.logo.src?1:0),
@@ -657,7 +659,7 @@ function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols']
 state.sort={k:'n',d:1};state.sel={};state.vsel={};state.allowed=null;state.accessErr='';state.accessPreview=false;
 function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
-  const L=levels(),cols=[['Dashboard Name','n',r=>r['Dashboard Name']]].concat(L.map((l,i)=>['Level '+(i+1)+' · '+TYPE_NAME[l.type],'l'+i,r=>lvVal(r,l)])).concat([['Status','s',r=>r.Status]]).concat(isPro()?[['Version','v',r=>r.__vers?verLabel(r):'']]:[]);
+  const L=levels(),cols=[['Dashboard Name','n',r=>r['Dashboard Name']]].concat(L.map((l,i)=>[lvLabel(l,i),'l'+i,r=>lvVal(r,l)])).concat([['Status','s',r=>r.Status]]).concat(isPro()?[['Version','v',r=>r.__vers?verLabel(r):'']]:[]);
   const cur=cols.find(c=>c[1]===state.sort.k)||cols[0],d=state.sort.d;
   const sorted=rows.slice().sort((a,b)=>String(cur[2](a)||'').localeCompare(String(cur[2](b)||''),undefined,{sensitivity:'base'})*d);
   return '<div class="table-wrap"><table class="hub-table"><thead><tr>'+cols.map(c=>`<th data-sort="${c[1]}">${c[0]}${cur[1]===c[1]?(d>0?' ▲':' ▼'):''}</th>`).join('')+'<th>Link</th></tr></thead><tbody>'
@@ -739,21 +741,23 @@ $('licenseSel').addEventListener('change',async e=>{
 async function hierDialog(){
   if(!isAuthoring)return;
   try{
-    const pro=isPro(),opts=dlgOpts(520,pro?660:440);
+    const pro=isPro(),opts=dlgOpts(620,pro?740:580);
     const empty=[0,1,2,3].map(s=>state.manual.filter(r=>!norm(r[LV_FIELDS[s]])).length);
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT}),opts);
-    const r=JSON.parse(res||'{}');if(!r.hier||!pro)return;
-    state.theme.hier=r.hier;
-    (r.fill||[]).forEach(s=>state.manual.forEach(m=>{if(!norm(m[LV_FIELDS[s]]))m[LV_FIELDS[s]]=LV_DEFAULT[s];}));   /* confirmed in the dialog */
+    const samples=[0,1,2,3].map(s=>{const v=[...new Set(allRows().map(r=>norm(r[LV_FIELDS[s]])).filter(Boolean))];return{list:v.slice(0,3),n:v.length};});   /* example values help when reordering */
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT,names:lvNames(),samples}),opts);
+    const r=JSON.parse(res||'{}');if(!r.hier&&!r.names)return;
+    if(r.names&&typeof r.names==='object'){const nm={};[0,1,2,3].forEach(s=>{const v=cleanName(r.names[s]);if(v)nm[s]=v;});state.theme.lvNames=nm;}   /* names: both plans */
+    if(pro&&Array.isArray(r.hier)){state.theme.hier=r.hier;
+      (r.fill||[]).forEach(s=>state.manual.forEach(m=>{if(!norm(m[LV_FIELDS[s]]))m[LV_FIELDS[s]]=LV_DEFAULT[s];}));}   /* structure: Pro only */
     state.sel={};state.lastTab=null;
     await saveAll();await saveTheme();rebuildRows();render();
   }catch(e){console.warn('Hierarchy dialog closed or failed:',e);}
 }
 async function treeDialog(){
   try{
-    const L=levels(),opts=dlgOpts(540,680);
+    const L=levels(),opts=dlgOpts(900,740);
     const items=state.rows.map(r=>({p:L.map(l=>lvVal(r,l)),name:r['Dashboard Name'],status:r.Status,color:accentFor(r.Status),link:safeLink(r['Dashboard Link']),vers:r.__vers?r.__vers.map(verLabel):null}));
-    await tableau.extensions.ui.displayDialogAsync(new URL('tree.html',location.href).href,JSON.stringify({levels:L.map((l,i)=>({n:i+1,type:l.type})),items,hidden:dashCount()-state.rows.length}),opts);
+    await tableau.extensions.ui.displayDialogAsync(new URL('tree.html',location.href).href,JSON.stringify({title:state.theme.title.text||'Navigation Hub',levels:L.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),items,hidden:dashCount()-state.rows.length}),opts);
   }catch(e){console.warn('Tree dialog closed or failed:',e);}
 }
 $('hierBtn').addEventListener('click',hierDialog);

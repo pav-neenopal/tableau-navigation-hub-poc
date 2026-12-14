@@ -17,7 +17,7 @@ function csvRows(t){   /* same parsing rules as the hub's importer */
 tableau.extensions.initializeDialogAsync().then(op=>{
   const P=JSON.parse(op),C=P.current||{},pro=!!P.pro,done=o=>tableau.extensions.ui.closeDialog(JSON.stringify(o));
   const nLv=Math.min(4,Math.max(2,Number(P.levels)||2));
-  const cols=Array.from({length:nLv},(_,i)=>'Level '+(i+1)).join(', ')+', Dashboard Name, Status, Link'+(pro?', Version':'');
+  const cols=Array.from({length:nLv},(_,i)=>'Level '+(i+1)+((P.lvNames||[])[i]?' ('+P.lvNames[i]+')':'')).join(', ')+', Dashboard Name, Status, Link'+(pro?', Version':'');
   let mode=P.focus==='import'?'import':'export',fmt='csv',opt={images:true,access:true},sel=null,text='',err='',ok=false;
   const PRO='<span class="pro">PRO</span>';
   const stat=(v,l)=>`<div class="k"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;

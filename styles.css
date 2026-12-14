@@ -171,3 +171,8 @@ body.dark .sector-tab.active,body.dark .level-tabs .sector-tab.active{color:var(
 .empty-state.onboard b{font-size:16px;color:var(--title-ink,#1f2937)}
 .ob-acts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center}
 .ob-note{font-size:12px;opacity:.8}
+
+/* ---- header layout is no longer editable: no "Header" outline on hover ---- */
+body:not(.viewer) .app-header:hover{outline:none!important}
+body:not(.viewer) .app-header::before{content:none!important}
+#brandBadge b{font-weight:750;color:var(--title-ink,#27364b)}
