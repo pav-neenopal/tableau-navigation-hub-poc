@@ -165,3 +165,9 @@ body.dark .sum-tile{background:var(--tile-bg,#1d2736)}
 body.dark .sum-num{color:var(--tile-num-ink,#e8eef7)}
 body.dark .sum-title{color:var(--tile-title-ink,#a9b6c9)}
 body.dark .sector-tab.active,body.dark .level-tabs .sector-tab.active{color:var(--title-ink,#e8eef7);background:var(--card-bg,#1d2736);border-color:var(--card-line,#34445a);border-bottom-color:var(--accent,#34445a)}
+
+/* ---- empty hub ---- */
+.empty-state.onboard{display:flex;flex-direction:column;align-items:center;gap:8px;padding:48px 16px;color:var(--ink-soft,#6b7280)}
+.empty-state.onboard b{font-size:16px;color:var(--title-ink,#1f2937)}
+.ob-acts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center}
+.ob-note{font-size:12px;opacity:.8}

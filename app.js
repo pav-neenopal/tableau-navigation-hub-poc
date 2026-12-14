@@ -383,7 +383,11 @@ function render(){
   let rows=secRows;
   if(state.status!=='All') rows=rows.filter(r=>r.Status===state.status);
   const q=(state.search[searchKey()]||'').trim().toLowerCase();if(q)rows=rows.filter(r=>String(r['Dashboard Name']).toLowerCase().includes(q));
-  if(!rows.length){content.innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
+  if(!rows.length){
+    if(isAuthoring&&!allRows().length){   /* new or empty hub */
+      content.innerHTML=`<div class="empty-state onboard"><b>This hub has no dashboards yet</b><span>Add your first dashboard${isPro()?', or start from a hub package saved in another workbook':''}.</span><div class="ob-acts"><button id="obAdd">\uff0b Add dashboard</button>${isPro()?'<button id="obPkg" class="secondary">Start from a hub package</button>':''}</div>${isPro()?'':'<span class="ob-note">Starting from a hub package is a Pro feature.</span>'}</div>`;
+      $('obAdd').onclick=()=>addDashboard();if($('obPkg'))$('obPkg').onclick=()=>transferDialog('import');return;}
+    content.innerHTML='<div class="empty-state">No dashboards match this selection.</div>';return;}
   if(state.listMode){content.innerHTML=tableHtml(rows);bindVsel(content);
     content.querySelectorAll('th[data-sort]').forEach(h=>h.addEventListener('click',()=>{const k=h.dataset.sort;state.sort=state.sort.k===k?{k,d:-state.sort.d}:{k,d:1};render();}));return;}
   let html;
@@ -463,7 +467,7 @@ $('summaryBox').addEventListener('click',e=>{const b=e.target.closest('button');
 $('imagePicker').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||!state.pendingImageLink)return;if(file.size>12*1024*1024){alert('Choose an image smaller than 12 MB.');return;}try{state.images[state.pendingImageLink]=await compressImage(file);await saveImages();render();}catch(err){alert('Image could not be saved. Try a smaller JPG or PNG. '+err.message);}});
 function refresh(){
   rebuildRows();render();const n=dashCount(),shown=state.rows.length;
-  $('dataState').textContent=!n?(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.'):
+  $('dataState').textContent=!n?(isAuthoring?(isPro()?'Add a dashboard or load a hub package to get started.':'Click “Add dashboard” to get started.'):'No dashboards added yet. Please contact the workbook author.'):
     accessActive()?(isAuthoring?'Access preview: '+shown+' of '+n+' dashboards':shown+' dashboard'+(shown===1?'':'s')):
     (!isPro()&&n>FREE_LIMIT?'Showing '+FREE_LIMIT+' of '+n+' dashboards (Free plan limit)':n+' dashboards');
 }
@@ -511,30 +515,111 @@ async function importCsv(text){
     alert('Import done: '+add+' added, '+upd+' updated'+(skip?', '+skip+' skipped (missing name or valid https link)':'')+'.');
   }catch(e){alert('Import failed: '+e.message);}
 }
-function exportBackup(){
-  const b=new Blob([JSON.stringify({hub:'navigation-hub',version:1,rows:state.manual,images:state.images,cards:state.cardStyles,theme:state.theme})],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='navigation-hub-backup.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+/* ---- hub package (Pro): one file with everything the hub stores, to start a hub in another workbook ----
+   Saved: dashboards (levels, status, description, link, versions, access lists), card images, logo, theme, font, dark mode,
+   layout, card widths, hierarchy, header and summary sizes, status colours, access setting and view.
+   Not saved: the license, this hub's own ID (hub.iid) and links to other hubs, so a package can start a hub anywhere.
+   Everything is validated on load, so a crafted file cannot inject script or styles. */
+const PKG_VERSION=2,ROW_FIELDS=['Dashboard Name','Dashboard Link','Status','Description','Version','Users','UserGroups'].concat(LV_FIELDS);
+const IMG_RE=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/,HEX_RE=/^#[0-9a-f]{6}$/i,SPANS=['1','2','3','4','full'],IMG_MAX=3*1024*1024;
+const clip=(v,n)=>String(v==null?'':v).slice(0,n||300);
+const num=v=>{if(v===null||v===''||v===undefined)return null;const n=Number(v);return isFinite(n)?Math.max(0,Math.min(4000,Math.round(n))):null;};
+function pickNums(src,def,keys){src=src&&typeof src==='object'?src:{};const r={};keys.forEach(k=>{r[k]=src[k]===undefined?def[k]:num(src[k]);});return r;}
+function cleanTheme(t,warn){
+  t=t&&typeof t==='object'?t:{};warn=warn||(()=>{});const D=DEFAULT_THEME,o=JSON.parse(JSON.stringify(D));
+  o.title=Object.assign(o.title,{text:clip((t.title||{}).text,200).trim()||D.title.text},pickNums(t.title,D.title,['w','h']));
+  o.desc=Object.assign(o.desc,{text:clip((t.desc||{}).text,500).trim()},pickNums(t.desc,D.desc,['w','h']));
+  const ls=String((t.logo||{}).src||''),okLogo=ls.length<=IMG_MAX&&IMG_RE.test(ls);
+  o.logo=Object.assign(o.logo,pickNums(t.logo,D.logo,['w','h']),{src:okLogo?ls:''});if(ls&&!okLogo)warn('The logo was not a valid PNG, JPEG or WebP image, so it was left out.');
+  o.header=Object.assign(o.header,pickNums(t.header,D.header,['radius','height','padding','outer']));
+  o.summary=Object.assign(o.summary,pickNums(t.summary,D.summary,['radius','height','padding','outer']));
+  o.tile=Object.assign(o.tile,pickNums(t.tile,D.tile,['w','h']));
+  const sc={};Object.entries(t.statusColors&&typeof t.statusColors==='object'?t.statusColors:{}).forEach(([k,v])=>{if(HEX_RE.test(String(v||'')))sc[clip(k,80).toLowerCase().trim()]=v;});o.statusColors=sc;
+  const P=THEMES.find(x=>x.id===t.preset);o.preset=P?P.id:'slate';if(t.preset&&!P)warn('The colour theme in the package is not available any more, so Executive Slate is used.');
+  const F=FONTS.find(x=>x.id===t.font);o.font=F?F.id:'modern';if(t.font&&!F)warn('The font in the package is not available any more, so Modern Sans is used.');
+  o.dark=!!t.dark;
+  const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group'};
+  const h=t.hier;if(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&[0,1,2,3].includes(l.slot)&&(l.type==='tab'||l.type==='group'))&&new Set(h.map(l=>l.slot)).size===h.length)o.hier=h.map(l=>({slot:l.slot,type:l.type}));
+  o.access={on:!!(t.access&&t.access.on)};
+  return o;
 }
-async function restoreBackup(text){
+function cleanRows(rows,warn){
+  if(!Array.isArray(rows))return[];const out=[],ids=new Set();let bad=0;
+  rows.forEach((r,i)=>{
+    if(!r||typeof r!=='object'){bad++;return;}
+    const c={};ROW_FIELDS.forEach(k=>{const v=clip(r[k],k==='Description'?1000:(k==='Users'||k==='UserGroups'?4000:300)).trim();if(v)c[k]=v;});
+    if(!c['Dashboard Name']||!/^https?:\/\//i.test(c['Dashboard Link']||'')){bad++;return;}
+    if(!c.Status)c.Status='No status';
+    let id=clip(r.manualId,60).replace(/[^\w-]/g,'');if(!id||ids.has(id))id='m'+Date.now().toString(36)+'_'+i;ids.add(id);c.manualId=id;
+    out.push(c);});
+  if(bad&&warn)warn(bad+' row'+(bad===1?' was':'s were')+' left out because the dashboard name or https link was missing.');
+  return out;
+}
+function cleanImages(imgs,links,warn){
+  const o={};let bad=0;
+  Object.entries(imgs&&typeof imgs==='object'?imgs:{}).forEach(([k,v])=>{if(!links.has(k))return;const s=String(v||'');if(s.length<=IMG_MAX&&IMG_RE.test(s))o[k]=s;else bad++;});
+  if(bad&&warn)warn(bad+' card image'+(bad===1?' was':'s were')+' not a valid PNG, JPEG or WebP image and left out.');
+  return o;
+}
+function cleanCards(cards,links){const o={};Object.entries(cards&&typeof cards==='object'?cards:{}).forEach(([k,v])=>{const s=v&&String(v.span||'');if((!links||links.has(k))&&SPANS.includes(s))o[k]={span:s};});return o;}
+function buildPackage(opt){
+  opt=opt||{};
+  const rows=cleanRows(state.manual).map(r=>{if(!opt.access){delete r.Users;delete r.UserGroups;}return r;}),links=new Set(rows.map(r=>r['Dashboard Link']));
+  const theme=cleanTheme(state.theme);if(!opt.images)theme.logo.src='';if(!opt.access)theme.access={on:false};
+  return {hub:'navigation-hub',kind:'package',version:PKG_VERSION,exportedAt:new Date().toISOString(),
+    source:{title:state.theme.title.text||'Navigation Hub',workbook:wbName()},
+    theme,rows,images:opt.images?cleanImages(state.images,links):{},cards:cleanCards(state.cardStyles,links),view:{mode:state.listMode?'list':'cards'}};
+}
+function download(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+function exportPackage(opt){
+  const base=clip(state.theme.title.text,60).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'Navigation-Hub';
+  download(base+'_hub-package_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(buildPackage(opt)),'application/json');
+}
+async function restorePackage(text){
   if(!isAuthoring||!isPro()||!text)return;
+  let b;try{b=JSON.parse(text);}catch(e){alert('This file is not a hub package (it is not valid JSON).');return;}
+  if(!b||b.hub!=='navigation-hub'||!Array.isArray(b.rows)){alert('This file is not a Navigation Hub package.');return;}
+  if((Number(b.version)||1)>PKG_VERSION){alert('This package was made by a newer version of Navigation Hub. Update the extension and try again.');return;}
+  const W=[],warn=m=>W.push(m),rows=cleanRows(b.rows,warn),links=new Set(rows.map(r=>r['Dashboard Link']));
+  const theme=cleanTheme(b.theme,warn),images=cleanImages(b.images,links,warn),cards=cleanCards(b.cards,links),mode=((b.view&&b.view.mode==='list')||b.mode==='list')?'list':'cards';
+  const S=tableau.extensions.settings,before=S.getAll();
   try{
-    const b=JSON.parse(text);if(!b||b.hub!=='navigation-hub'||!Array.isArray(b.rows))throw new Error('This is not a Navigation Hub backup file.');
-    state.manual=b.rows;state.images=b.images||{};state.cardStyles=b.cards||{};state.theme=mergeTheme(b.theme||{});
-    await saveAll();await saveTheme();applyTheme();state.lastTab=null;await loadAccess();updateAccessUi();refresh();
-    alert('Backup restored: '+b.rows.length+' dashboards.');
-  }catch(e){alert('Restore failed: '+e.message);}
+    S.set('hub.manual',JSON.stringify(rows));S.set('hub.images',JSON.stringify(images));S.set('hub.cards',JSON.stringify(cards));
+    S.set('hub.theme',JSON.stringify(theme));S.set('hub.mode',mode);
+    if(S.get('hub.link'))S.erase('hub.link');   /* a loaded hub stands on its own */
+    await S.saveAsync();
+  }catch(e){   /* put the old settings back, so a failed load changes nothing */
+    try{Object.keys(S.getAll()).forEach(k=>{if(!(k in before))S.erase(k);});Object.entries(before).forEach(([k,v])=>S.set(k,v));}catch(x){}
+    alert('The package could not be loaded, so nothing was changed. '+((e&&e.message)||'')+(Object.keys(images).length?'\n\nLarge images are the usual cause. Try a package saved without card images.':''));
+    return;
+  }
+  state.manual=rows;state.images=images;state.cardStyles=cards;state.theme=mergeTheme(theme);state.listMode=mode==='list';state.link=null;
+  state.sel={};state.vsel={};state.search={};state.lastTab=null;state.activeSector='';state.status='All';
+  applyTheme();applyLicense();await loadAccess();updateAccessUi();refresh();regWrite();
+  alert('Hub package loaded: '+dashCount()+' dashboards, '+Object.keys(images).length+' card images, '+preset().name+' theme, '+hubFont().name+' font.'+(W.length?'\n\n'+W.join('\n'):''));
 }
-async function csvDialog(){
+/* ---- Export / Import: one dialog for the CSV dashboard list and the hub package ----
+   Free: export CSV. Pro: export CSV or package, import CSV (adds/updates) or package (replaces the hub). */
+async function transferDialog(focus){
   if(!isAuthoring)return;
   try{
-    const opts={width:560,height:isPro()?600:330};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('csv.html',location.href).href,JSON.stringify({count:allRows().length,pro:isPro()}),opts);
+    const pro=isPro(),opts={width:620,height:pro?780:470};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const size=o=>new Blob([JSON.stringify(buildPackage(o))]).size;
+    const info={pro,version:PKG_VERSION,focus:focus==='import'?'import':'export',count:allRows().length,levels:levels().length,
+      current:{title:state.theme.title.text||'Navigation Hub',dashboards:dashCount(),rows:state.manual.length},
+      themes:THEMES.map(t=>({id:t.id,name:t.name})),fonts:FONTS.map(f=>({id:f.id,name:f.name}))};
+    if(pro)Object.assign(info.current,{images:Object.keys(state.images).length+(state.theme.logo&&state.theme.logo.src?1:0),
+      access:state.manual.filter(r=>r.Users||r.UserGroups).length,theme:preset().name,font:hubFont().name,dark:!!state.theme.dark,
+      levels:levels().length,view:state.listMode?'list':'cards',bytes:{all:size({images:true,access:true}),noImages:size({images:false,access:true})}});
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('csv.html',location.href).href,JSON.stringify(info),opts);
     const r=JSON.parse(res||'{}');
-    if(r.action==='export')(r.format==='json'?exportBackup:exportCsv)();
-    else if(r.action==='import'&&isPro())await(/\.json$/i.test(r.name||'')?restoreBackup(r.text):importCsv(r.text));
-  }catch(e){console.warn('CSV dialog closed or failed:',e);}
+    if(r.action==='export-csv')exportCsv();
+    else if(r.action==='export-package'&&pro)exportPackage({images:!!r.images,access:!!r.access});
+    else if(r.action==='import-csv'&&pro)await importCsv(r.text);
+    else if(r.action==='import-package'&&pro)await restorePackage(r.text);
+  }catch(e){console.warn('Export / Import dialog closed or failed:',e);}
 }
-$('csvBtn').addEventListener('click',csvDialog);
+$('csvBtn').addEventListener('click',()=>transferDialog());
 /* ---- layout helpers ---- */
 const L_GAP=15,L_MIN=245,L_FIXED=260,CONT_PAD=40;
 const fitMode=()=>((state.theme.layout||{}).fit==='fit');   /* fixed = card size never changes, fit = cards stretch to the container */
@@ -604,7 +689,7 @@ async function initLink(){
   }
   regWrite();
 }
-function applyLicense(){const p=isPro();updateAccessUi();document.body.classList.toggle('free',!p);$('csvBtn').textContent=p?'Export / Import CSV':'Export CSV';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
+function applyLicense(){const p=isPro();updateAccessUi();document.body.classList.toggle('free',!p);$('csvBtn').textContent='Export / Import';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
 async function editAppearance(){
   if(!isAuthoring)return;
   const pro=isPro();
