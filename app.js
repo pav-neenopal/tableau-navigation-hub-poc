@@ -166,12 +166,64 @@ function forgetCard(gone){
   if(state.manual.find(m=>vKey(m)===vKey(gone))===gone){const nk=sibs[0]['Dashboard Link'];['images','cardStyles'].forEach(k=>{if(state[k][pk]){state[k][nk]=state[k][pk];delete state[k][pk];}});}   /* the card's image and format follow the next version */
 }
 function bindVsel(root){root.querySelectorAll('[data-vsel]').forEach(s=>s.addEventListener('change',()=>{state.vsel[s.dataset.vsel]=s.value;rebuildRows();render();}));}
+/* ---- access control: Users / UserGroups are stored on each dashboard; viewers are filtered by an access worksheet built from the CSV ---- */
+const splitList=s=>[...new Set(String(s||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean))];
+function dashGroups(){const m=new Map();allRows().forEach(r=>{const k=vKey(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r);});return[...m.values()];}
+const accessOn=()=>isPro()&&!!(state.theme.access&&state.theme.access.on);
+const accessActive=()=>accessOn()&&(!isAuthoring||state.accessPreview);   /* authors see everything unless they preview */
+const accessKey=(r,m)=>hierCfg().slice(0,m).map(l=>lvVal(r,l).toLowerCase()).join('\u0001')+'\u0002'+norm(r['Dashboard Name']).toLowerCase();
+const cellText=c=>norm(c&&c.formattedValue!==undefined&&c.formattedValue!==null?c.formattedValue:(c&&c.value));
+const cellTrue=c=>c&&(c.value===true||/^true$/i.test(String(c.value))||/^true$/i.test(String(c.formattedValue)));
+async function readSheet(ws){
+  if(ws.getSummaryDataReaderAsync){const rd=await ws.getSummaryDataReaderAsync(10000,{ignoreSelection:true});let columns=null,rows=[];for(let i=0;i<rd.pageCount;i++){const pg=await rd.getPageAsync(i);columns=pg.columns;rows=rows.concat(pg.data);}await rd.releaseAsync();return{columns:columns||[],rows};}
+  const t=await ws.getSummaryDataAsync({ignoreSelection:true,maxRows:0});return{columns:t.columns,rows:t.data};
+}
+/* finds the worksheet that has Dashboard Name + Allowed (and Level 1..n) and keeps the dashboards the current viewer is allowed to see */
+async function loadAccess(){
+  state.allowed=null;state.accessErr='';
+  if(!accessOn())return;
+  try{
+    for(const ws of tableau.extensions.dashboardContent.dashboard.worksheets){
+      const t=await readSheet(ws),names=t.columns.map(c=>String(c.fieldName).toLowerCase().replace(/[^a-z0-9]/g,''));
+      const ia=names.indexOf('allowed'),inm=names.indexOf('dashboardname');if(ia<0||inm<0)continue;
+      const lv=[];names.forEach((n,i)=>{const m=/^level(\d+)$/.exec(n);if(m)lv[+m[1]-1]=i;});
+      let m=0;while(lv[m]!==undefined)m++;
+      const set=new Set();
+      t.rows.forEach(row=>{if(!cellTrue(row[ia]))return;const v=[];for(let p=0;p<m;p++)v.push(cellText(row[lv[p]]).toLowerCase());set.add(v.join('\u0001')+'\u0002'+cellText(row[inm]).toLowerCase());});
+      state.allowed={set,m,sheet:ws.name};return;
+    }
+    state.accessErr='The access worksheet (Dashboard Name and Allowed) was not found on this dashboard.';
+  }catch(e){state.accessErr='The access worksheet could not be read: '+e.message;}
+}
+function updateAccessUi(){const b=$('accessViewBtn');if(!b)return;b.hidden=!accessOn();b.textContent='Preview access: '+(state.accessPreview?'On':'Off');}
+function downloadAccessCsv(){
+  const H=hierCfg(),out=[H.map((l,i)=>'Level '+(i+1)).concat(['Dashboard Name','User','User Group'])];
+  dashGroups().forEach(vs=>{const p=vs[0],base=H.map(l=>lvVal(p,l)).concat([p['Dashboard Name']]),u=splitList(p.Users),g=splitList(p.UserGroups);
+    if(!u.length&&!g.length)out.push(base.concat(['','']));   /* no entries = everyone */
+    u.forEach(x=>out.push(base.concat([x,''])));g.forEach(x=>out.push(base.concat(['',x])));});
+  csvDownload('dashboard-access.csv',out);
+}
+async function accessDialog(){
+  if(!isAuthoring||!isPro())return;
+  try{
+    const H=hierCfg(),opts={width:960,height:720};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const items=dashGroups().map(vs=>{const p=vs[0];return{id:rid(p),name:p['Dashboard Name'],path:H.map(l=>lvVal(p,l)),users:p.Users||'',groups:p.UserGroups||''};});
+    const res=await tableau.extensions.ui.displayDialogAsync(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type})),enforce:accessOn()}),opts);
+    const r=JSON.parse(res||'{}');if(!r.entries)return;
+    r.entries.forEach(e=>{const row=allRows().find(x=>rid(x)===e.id);if(!row)return;
+      allRows().filter(x=>vKey(x)===vKey(row)).forEach(x=>{if(e.users)x.Users=e.users;else delete x.Users;if(e.groups)x.UserGroups=e.groups;else delete x.UserGroups;});});   /* every version shares the dashboard's access */
+    state.theme.access={on:!!r.enforce};
+    await saveAll();await saveTheme();
+    if(r.download)downloadAccessCsv();
+    await loadAccess();updateAccessUi();refresh();
+  }catch(e){console.warn('Access control dialog closed or failed:',e);}
+}
 function rebuildRows(){
   const rows=allRows(),canon={},groups=new Map();
   rows.forEach(r=>{const k=String(r.Status).toLowerCase();r.Status=canon[k]||(canon[k]=r.Status);});
   rows.forEach(r=>{const k=vKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);});
   const reps=[];
-  groups.forEach((vs,k)=>{const multi=isPro()&&vs.length>1,sel=multi?pickVersion(k,vs):vs[0],rep=Object.assign({},sel);rep.__k=k;rep.__vers=multi?vs:null;reps.push(rep);});   /* one card per dashboard; Free shows the first version only */
+  groups.forEach((vs,k)=>{if(accessActive()&&!(state.allowed&&state.allowed.set.has(accessKey(vs[0],state.allowed.m))))return;const multi=isPro()&&vs.length>1,sel=multi?pickVersion(k,vs):vs[0],rep=Object.assign({},sel);rep.__k=k;rep.__vers=multi?vs:null;reps.push(rep);});   /* one card per dashboard; Free shows the first version only */
   state.rows=isPro()?reps:reps.slice(0,FREE_LIMIT);
 }
 async function saveAll(){
@@ -275,6 +327,7 @@ function statusHtml(rows,L){
 }
 function render(){
   const L=levels(),byStatus=groupKey()==='Status',root=L[0],content=$('dashboardContent');
+  if(accessActive()&&!state.allowed){$('sectorTabs').hidden=true;$('sectorTabs').innerHTML='';$('summaryBox').hidden=true;$('statusFilter').innerHTML='';content.innerHTML='<div class="empty-state">'+(isAuthoring?'Access preview: ':'Access control is on, but ')+escapeHtml(state.accessErr||'it is not ready yet.')+(isAuthoring?'':' Please contact the workbook author.')+'</div>';return;}
   const rootTab=root.type==='tab'&&!state.listMode,lastG=L.map(l=>l.type).lastIndexOf('group');
   NARROW=arrange()==='board'&&(byStatus||lastG>=0);
   const sectors=rootTab?[...new Set(state.rows.map(r=>lvVal(r,root)))]:[];
@@ -341,7 +394,7 @@ async function initTableau(){
     isAuthoring=tableau.extensions.environment.mode==='authoring';
     document.body.classList.toggle('viewer',!isAuthoring);
     applyTheme();applyLicense();
-    await initLink();refresh();
+    await initLink();await loadAccess();updateAccessUi();refresh();
   }catch(e){console.error(e);$('dataState').textContent='Tableau initialization failed: '+e.message;}
 }
 async function saveImages(){
@@ -377,8 +430,10 @@ $('summaryBox').addEventListener('click',e=>{const b=e.target.closest('button');
   const k=b.dataset.sum;if(k==='size')editTile();else if(k==='tileTitle')editTextStyle('tileTitle','Tile title text');else if(k==='tileNum')editTextStyle('tileNum','Tile number text');});
 $('imagePicker').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||!state.pendingImageLink)return;if(file.size>12*1024*1024){alert('Choose an image smaller than 12 MB.');return;}try{state.images[state.pendingImageLink]=await compressImage(file);await saveImages();render();}catch(err){alert('Image could not be saved. Try a smaller JPG or PNG. '+err.message);}});
 function refresh(){
-  rebuildRows();render();const n=dashCount();
-  $('dataState').textContent=!n?(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.'):(!isPro()&&n>FREE_LIMIT?'Showing '+FREE_LIMIT+' of '+n+' dashboards (Free plan limit)':n+' dashboards');
+  rebuildRows();render();const n=dashCount(),shown=state.rows.length;
+  $('dataState').textContent=!n?(isAuthoring?'Click “Add dashboard” to get started.':'No dashboards added yet. Please contact the workbook author.'):
+    accessActive()?(isAuthoring?'Access preview: '+shown+' of '+n+' dashboards':shown+' dashboard'+(shown===1?'':'s')):
+    (!isPro()&&n>FREE_LIMIT?'Showing '+FREE_LIMIT+' of '+n+' dashboards (Free plan limit)':n+' dashboards');
 }
 /* ---- CSV import / export ---- */
 function csvParse(t){
@@ -433,7 +488,7 @@ async function restoreBackup(text){
   try{
     const b=JSON.parse(text);if(!b||b.hub!=='navigation-hub'||!Array.isArray(b.rows))throw new Error('This is not a Navigation Hub backup file.');
     state.manual=b.rows;state.images=b.images||{};state.cardStyles=b.cards||{};state.theme=mergeTheme(b.theme||{});
-    await saveAll();await saveTheme();applyTheme();state.lastTab=null;refresh();
+    await saveAll();await saveTheme();applyTheme();state.lastTab=null;await loadAccess();updateAccessUi();refresh();
     alert('Backup restored: '+b.rows.length+' dashboards.');
   }catch(e){alert('Restore failed: '+e.message);}
 }
@@ -464,7 +519,7 @@ function gridStyle(count,u){
 }
 function spanFor(cs,cnt){if(!isPro()||NARROW)return 1;const n=fitMode()?Math.max(1,Math.min(colsNow(),cnt||1)):colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
 function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
-state.sort={k:'n',d:1};state.sel={};state.vsel={};
+state.sort={k:'n',d:1};state.sel={};state.vsel={};state.allowed=null;state.accessErr='';state.accessPreview=false;
 function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
   const L=levels(),cols=[['Dashboard Name','n',r=>r['Dashboard Name']]].concat(L.map((l,i)=>['Level '+(i+1)+' · '+TYPE_NAME[l.type],'l'+i,r=>lvVal(r,l)])).concat([['Status','s',r=>r.Status]]).concat(isPro()?[['Version','v',r=>r.__vers?verLabel(r):'']]:[]);
@@ -484,7 +539,7 @@ function regWrite(){
   if(!isAuthoring||state.link||!state.iid)return;
   const rows=state.sheetRows.concat(state.manual);if(!rows.length)return;
   try{localStorage.setItem(REG,JSON.stringify({iid:state.iid,wb:wbName(),title:state.theme.title.text||'Navigation Hub',updated:Date.now(),
-    rows:rows.map((r,i)=>Object.assign({},r,{manualId:r.manualId||'s'+i})),statusColors:state.theme.statusColors||{}}));}catch(e){}
+    rows:rows.map((r,i)=>{const c=Object.assign({},r,{manualId:r.manualId||'s'+i});delete c.Users;delete c.UserGroups;return c;}),statusColors:state.theme.statusColors||{}}));}catch(e){}
 }
 function applyReg(reg){
   state.manual=reg.rows.map(r=>Object.assign({},r));
@@ -517,7 +572,7 @@ async function initLink(){
   }
   regWrite();
 }
-function applyLicense(){const p=isPro();document.body.classList.toggle('free',!p);$('csvBtn').textContent=p?'Export / Import CSV':'Export CSV';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
+function applyLicense(){const p=isPro();updateAccessUi();document.body.classList.toggle('free',!p);$('csvBtn').textContent=p?'Export / Import CSV':'Export CSV';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
 function colorSpecs(){
   const T=()=>state.theme;
   return [
@@ -554,7 +609,7 @@ $('licenseSel').addEventListener('change',async e=>{
   if(!isAuthoring)return;
   state.license=e.target.value==='pro'?'pro':'free';if(!isPro())state.listMode=false;
   try{const S=tableau.extensions.settings;S.set('hub.license',state.license);S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(err){alert('Could not save: '+err.message);}
-  state.lastTab=null;applyTheme();applyLicense();refresh();if(isPro())initLink();
+  state.lastTab=null;applyTheme();applyLicense();await loadAccess();refresh();if(isPro())initLink();
 });
 async function hierDialog(){
   if(!isAuthoring)return;
@@ -577,6 +632,8 @@ async function treeDialog(){
   }catch(e){console.warn('Tree dialog closed or failed:',e);}
 }
 $('hierBtn').addEventListener('click',hierDialog);
+$('accessBtn').addEventListener('click',accessDialog);
+$('accessViewBtn').addEventListener('click',async()=>{if(!isAuthoring||!accessOn())return;state.accessPreview=!state.accessPreview;await loadAccess();updateAccessUi();refresh();});
 $('treeBtn').addEventListener('click',treeDialog);
 initTableau();
 
