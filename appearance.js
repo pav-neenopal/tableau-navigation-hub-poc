@@ -26,18 +26,9 @@ tableau.extensions.initializeDialogAsync().then(op=>{
   const PRO='<span class="pro">PRO</span>';
   const isDark=()=>!!(P.pro&&A.dark);
   const pal=t=>isDark()?t.dark:t.light;
-  function preview(){
-    const t=T.find(x=>x.id===A.theme)||T[0],c=pal(t),f=F.find(x=>x.id===A.font)||F[0];
-    const card=n=>`<div class="pv-card" style="background:${hx(c.cardBg)};border-color:${hx(c.line)}"><div class="pv-img" style="background:${hx(c.line)}"></div><div class="pv-ct" style="color:${hx(c.cardInk)}">${n}</div><div class="pv-meta"><span class="pv-st">Live</span><span style="color:${hx(c.accent)};font-weight:700">Open dashboard \u2197</span></div></div>`;
-    return `<div id="pv" style="font-family:${esc(f.stack)}"><div class="pv-page" style="background:${hx(c.pageBg)}">`
-      +`<div class="pv-hdr" style="background:${hx(c.headerBg)}"><div class="pv-t" style="color:${hx(c.title)}">Navigation Hub</div><div class="pv-d" style="color:${hx(c.desc)}">Every dashboard in one place</div></div>`
-      +`<div class="pv-tabs"><span class="pv-tab" style="background:${hx(c.cardBg)};color:${hx(c.title)};border-bottom-color:${hx(c.accent)}">Finance</span><span class="pv-tab" style="color:${hx(c.tabs)}">Sales</span><span class="pv-tab" style="color:${hx(c.tabs)}">Operations</span></div>`
-      +`<div class="pv-sec" style="background:${hx(c.preview)}"><div class="pv-h" style="color:${hx(c.headings)}">Revenue</div><div class="pv-grid">${card('Revenue Overview')}${card('Monthly Trends')}</div></div></div></div>`;
-  }
   function draw(){
     const y=$('body').scrollTop;
-    let h='<div class="card"><h3>Preview</h3>'+preview()+'</div>';
-    h+='<div class="card"><h3>Colour theme</h3><div class="themes">'+T.map((t,i)=>{const c=pal(t),l=lock(i);
+    let h='<div class="card"><h3>Colour theme</h3><div class="themes">'+T.map((t,i)=>{const c=pal(t),l=lock(i);
       return `<button class="th${A.theme===t.id?' on':''}" data-th="${esc(t.id)}" ${l?'disabled':''}><span class="sw">${['pageBg','cardBg','title','accent','headings'].map(k=>`<i style="background:${hx(c[k])}"></i>`).join('')}</span><b>${esc(t.name)}</b><span class="s">${esc(t.tag)}</span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +(P.pro?'':`<p class="note" style="margin-top:10px">The Free plan includes ${FREE} themes. Pro unlocks all ${T.length}, each with a matching dark mode.</p>`)+'</div>';
     h+=`<div class="card"><h3>Dark mode</h3><div class="switch"><div class="t"><b>Dark mode ${P.pro?'':'<span class="pro" style="position:static;margin-left:6px">PRO</span>'}</b><span class="s">Switches the selected theme to its matching dark version.</span></div><button class="tg${isDark()?' on':''}" id="dm" ${P.pro?'':'disabled'} aria-label="Dark mode"></button></div></div>`;

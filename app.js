@@ -13,7 +13,7 @@ function levels(){const h=hierCfg();return isPro()?h:[{slot:h[0].slot,type:'tab'
 const lvVal=(r,l)=>norm(r[LV_FIELDS[l.slot]])||LV_DEFAULT[l.slot];
 const FREE_LIMIT=25;const isPro=()=>state.license==='pro';
 document.body.classList.add('viewer');
-const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:'',preset:'standard',font:'modern'};
+const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:'',preset:'slate',font:'modern'};
 state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.search={};state.lastTab=null;state.listMode=false;state.link=null;state.iid='';state.skipDetect=false;state.cols=4;state.license='free';
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
@@ -38,15 +38,15 @@ const TK=['pageBg','headerBg','title','desc','accent','tabs','headings','summary
 const pal=v=>Object.fromEntries(TK.map((k,i)=>[k,v[i]]));
 const mkTheme=(id,name,tag,light,dark)=>({id,name,tag,light:pal(light),dark:pal(dark)});
 const THEMES=[
-  mkTheme('standard','Standard','The original Navigation Hub look. Neutral greys, steel-blue accent.',
-    ['#f5f7fa','transparent','#1f2937','#6b7280','#344f73','#596579','#7b8492','transparent','#ffffff','#6b7280','#27364b','#ffffff','#27364b','#e2e7ed','#e9edf2'],
-    ['#0e1520','transparent','#eef2f7','#a9b6c9','#8fb3ff','#b6c0ce','#8d9bb0','transparent','#1a2433','#a9b6c9','#eef2f7','#1a2433','#e8eef7','#2c3a4f','#233045']),
   mkTheme('slate','Executive Slate','Cool greys with a navy accent. Calm and corporate.',
     ['#f4f6f9','#ffffff','#1b2a41','#5b6b82','#2f4b7c','#55637a','#6b7a90','transparent','#ffffff','#6b7a90','#1b2a41','#ffffff','#1b2a41','#e1e6ee','#e8edf4'],
     ['#12161d','#181d26','#eef1f6','#a3adbd','#7f9fd6','#b2bccb','#8792a4','transparent','#1c222c','#98a3b4','#eef1f6','#1c222c','#e9edf3','#2c3442','#252c38']),
   mkTheme('ivory','Ivory Ledger','Warm paper tones with an oxblood accent. Classic and refined.',
     ['#f7f3ec','#fffdf8','#2b2623','#7a6e63','#8c2f39','#6d6259','#8a7d70','transparent','#fffdf8','#8a7d70','#2b2623','#fffdf9','#2b2623','#e8dfd2','#efe7da'],
     ['#1a1714','#211d19','#f3ece2','#b5a99b','#d9737e','#c2b6a8','#998c7e','transparent','#26211c','#a89b8d','#f3ece2','#26211c','#efe7dc','#3a332b','#2f2923']),
+  mkTheme('onyx','Onyx Amber','Crisp monochrome with an amber accent. Sharp and editorial.',
+    ['#f5f5f4','#ffffff','#1c1c1e','#636366','#a16207','#57575c','#77777c','transparent','#ffffff','#77777c','#1c1c1e','#ffffff','#1c1c1e','#e4e4e2','#ececea'],
+    ['#121212','#1a1a1a','#f4f4f2','#a8a8a4','#f0b43c','#b8b8b4','#8e8e8a','transparent','#1e1e1e','#9e9e9a','#f4f4f2','#1e1e1e','#f0f0ee','#303030','#282828']),
   mkTheme('sage','Sage Boardroom','Soft greens with a forest accent. Fresh but formal.',
     ['#f1f5f2','#ffffff','#1f3a2e','#5f7066','#2f6b4f','#56685d','#6f8277','transparent','#ffffff','#6f8277','#1f3a2e','#ffffff','#1f3a2e','#dbe5de','#e3ebe5'],
     ['#111814','#161f1a','#e8f1eb','#9fb2a6','#6fc19a','#adc0b3','#84978a','transparent','#1a241e','#93a699','#e8f1eb','#1a241e','#e4eee7','#2a3a31','#223029']),
@@ -77,7 +77,7 @@ const FONTS=[
   {id:'trebuchet',name:'Trebuchet',tag:'Trebuchet MS. Compact and readable.',stack:"'Trebuchet MS', 'Lucida Grande', 'Segoe UI', sans-serif"}];
 const themeList=()=>isPro()?THEMES:THEMES.slice(0,FREE_PRESETS);
 const fontList=()=>isPro()?FONTS:FONTS.slice(0,FREE_PRESETS);
-function preset(){const id=state.theme&&state.theme.preset;return themeList().find(x=>x.id===id)||THEMES[0];}   /* a Pro theme on a Free workbook falls back to Standard */
+function preset(){const id=state.theme&&state.theme.preset;return themeList().find(x=>x.id===id)||THEMES[0];}   /* a Pro or removed theme falls back to Executive Slate */
 function hubFont(){const id=state.theme&&state.theme.font;return fontList().find(x=>x.id===id)||FONTS[0];}
 /* Container colours, both derived from the page background so containers stand out from it and from the cards.
    Light background -> darker border and a slightly darker fill; dark background -> lighter border and a slightly lighter fill. */
@@ -608,7 +608,7 @@ function applyLicense(){const p=isPro();updateAccessUi();document.body.classList
 async function editAppearance(){
   if(!isAuthoring)return;
   const pro=isPro();
-  const payload={size:{width:620,height:840},pro,free:FREE_PRESETS,
+  const payload={size:{width:620,height:760},pro,free:FREE_PRESETS,
     themes:THEMES.map(x=>({id:x.id,name:x.name,tag:x.tag,light:x.light,dark:x.dark})),
     fonts:FONTS.map(f=>({id:f.id,name:f.name,tag:f.tag,stack:f.stack})),
     A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id}};
