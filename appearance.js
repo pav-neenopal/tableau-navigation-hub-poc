@@ -32,6 +32,9 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       return `<button class="th${A.theme===t.id?' on':''}" data-th="${esc(t.id)}" ${l?'disabled':''}><span class="sw">${['pageBg','cardBg','title','accent','headings'].map(k=>`<i style="background:${hx(c[k])}"></i>`).join('')}</span><b>${esc(t.name)}</b><span class="s">${esc(t.tag)}</span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +(P.pro?'':`<p class="note" style="margin-top:10px">The Free plan includes ${FREE} themes. Pro unlocks all ${T.length}, each with a matching dark mode.</p>`)+'</div>';
     h+=`<div class="card"><h3>Dark mode</h3><div class="switch"><div class="t"><b>Dark mode ${P.pro?'':'<span class="pro" style="position:static;margin-left:6px">PRO</span>'}</b><span class="s">Switches the selected theme to its matching dark version.</span></div><button class="tg${isDark()?' on':''}" id="dm" ${P.pro?'':'disabled'} aria-label="Dark mode"></button></div></div>`;
+    h+=`<div class="card"><h3>Pop-up windows</h3><div class="switch"><div class="t"><b>Resizable pop-up windows</b><span class="s">${P.canWin
+      ?'Opens Add dashboard, Export / Import and the other pop-ups as their own window, so you can resize and move them. This is your personal setting and applies from the next pop-up you open.'
+      :'Pop-ups always fit your screen. Resizable pop-up windows need a newer version of Tableau.'}</span></div><button class="tg${A.popWin?' on':''}" id="pw" ${P.canWin?'':'disabled'} aria-label="Resizable pop-up windows"></button></div></div>`;
     h+='<div class="card"><h3>Font</h3><div class="fonts">'+F.map((f,i)=>{const l=lock(i);
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
@@ -44,6 +47,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     $('body').querySelectorAll('.fo').forEach(b=>b.onclick=()=>{A.font=b.dataset.fo;draw();live();});
     $('body').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{A[b.dataset.k]=b.dataset.v;draw();live();});
     if($('dm'))$('dm').onclick=()=>{A.dark=!A.dark;draw();live();};
+    if($('pw'))$('pw').onclick=()=>{A.popWin=!A.popWin;draw();};
   }
   draw();
   $('cancel').onclick=()=>tableau.extensions.ui.closeDialog('');

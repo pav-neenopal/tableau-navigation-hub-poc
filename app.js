@@ -11,6 +11,24 @@ const LV_DEFAULT=['Dashboards','General','General','General'];
 function hierCfg(){const h=state.theme.hier;return(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&l.slot>=0&&l.slot<=3&&(l.type==='tab'||l.type==='group')))?h.map(l=>({slot:l.slot,type:l.type})):[{slot:0,type:'tab'},{slot:1,type:'group'}];}
 function levels(){const h=hierCfg();return isPro()?h:[{slot:h[0].slot,type:'tab'},{slot:h[h.length-1].slot,type:'group'}];}
 const lvVal=(r,l)=>norm(r[LV_FIELDS[l.slot]])||LV_DEFAULT[l.slot];
+/* ---- pop-up size: every dialog is fitted to the screen so its buttons are always reachable.
+   "Resizable window" mode opens pop-ups as their own window that the user can resize and move (only where the API offers DialogStyle.Window).
+   It is a personal setting saved in this browser, on by default in Tableau Desktop. ---- */
+const POPWIN_KEY='navhub.popupWindow';
+const canWin=()=>!!(window.tableau&&tableau.DialogStyle&&tableau.DialogStyle.Window);
+function popWin(){
+  if(!canWin())return false;
+  let v=null;try{v=localStorage.getItem(POPWIN_KEY);}catch(e){}
+  if(v!==null)return v==='1';
+  try{return String(tableau.extensions.environment.context).toLowerCase()==='desktop';}catch(e){return false;}
+}
+function setPopWin(on){try{localStorage.setItem(POPWIN_KEY,on?'1':'0');}catch(e){}}
+function dlgOpts(w,h,style){
+  const s=window.screen||{},aw=Number(s.availWidth)||0,ah=Number(s.availHeight)||0;
+  const o={width:Math.round(aw?Math.max(360,Math.min(w,aw-80)):w),height:Math.round(ah?Math.max(320,Math.min(h,ah-140)):h)};   /* room for Tableau's title bar and the taskbar */
+  if(window.tableau&&tableau.DialogStyle)o.dialogStyle=popWin()?tableau.DialogStyle.Window:(style==='modeless'?tableau.DialogStyle.Modeless:tableau.DialogStyle.Modal);
+  return o;
+}
 const FREE_LIMIT=25;const isPro=()=>state.license==='pro';
 document.body.classList.add('viewer');
 const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:'',preset:'slate',font:'modern'};
@@ -126,8 +144,8 @@ async function openDialog(payload,page){
   if(!isAuthoring) return null;
   try{
     const url=new URL(page||'dialog.html',location.href).href;
-    const opts=payload.size||{width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.textOnly?110:(g.allowText?330:270))))+Math.ceil((g.nums||[]).length/2)*66,130))};
-    if(tableau.DialogStyle) opts.dialogStyle=tableau.DialogStyle.Modeless;   /* modeless: the hub stays visible while editing */
+    const sz=payload.size||{width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.textOnly?110:(g.allowText?330:270))))+Math.ceil((g.nums||[]).length/2)*66,130))};
+    const opts=dlgOpts(sz.width,sz.height,'modeless');   /* modeless: the hub stays visible while editing */
     const res=await tableau.extensions.ui.displayDialogAsync(url,JSON.stringify(payload),opts);
     return res?JSON.parse(res):null;
   }catch(e){ console.warn('Dialog closed or failed:',e); if(e&&e.errorCode&&e.errorCode!=='dialog-closed-by-user') $('dataState').textContent='Dialog error: '+e.message; return null; }
@@ -241,7 +259,7 @@ function downloadAccessCsv(){
 async function accessDialog(){
   if(!isAuthoring||!isPro())return;
   try{
-    const H=hierCfg(),opts={width:960,height:720};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const H=hierCfg(),opts=dlgOpts(960,720);
     const items=dashGroups().map(vs=>{const p=vs[0];return{id:rid(p),name:p['Dashboard Name'],path:H.map(l=>lvVal(p,l)),users:p.Users||'',groups:p.UserGroups||''};});
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type})),enforce:accessOn()}),opts);
     const r=JSON.parse(res||'{}');if(!r.entries)return;
@@ -282,7 +300,7 @@ async function addDashboard(editId,tplId){
   if(!editId&&!tplId&&!isPro()&&dashCount()>=FREE_LIMIT){alert('The Free plan supports up to '+FREE_LIMIT+' dashboards. Upgrade to Pro for unlimited dashboards.');return;}
   try{
     const cur=editId?state.manual.find(m=>m.manualId===editId):null,tpl=tplId?state.manual.find(m=>m.manualId===tplId):null,src=cur||tpl;
-    const L=levels(),opts={width:560,height:(L.length>2?820:740)+(isPro()?90:0)};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const L=levels(),opts=dlgOpts(560,(L.length>2?820:740)+(isPro()?90:0));
     const uniq=k=>[...new Set(state.rows.map(r=>r[k]))];
     const lvs=L.map((l,i)=>({slot:l.slot,field:LV_FIELDS[l.slot],dflt:LV_DEFAULT[l.slot],label:'Level '+(i+1)+' ('+TYPE_NAME[l.type]+')',options:[...new Set(state.rows.map(r=>lvVal(r,l)))],def:i===0&&l.type==='tab'?state.activeSector:''}));
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({pro:isPro(),versions:[...new Set(state.manual.map(m=>norm(m.Version)).filter(Boolean))],statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,tpl:tpl?Object.assign({},tpl):null,image:src?(state.images[primaryLinkFor(src)]||''):''}),opts);
@@ -603,7 +621,7 @@ async function restorePackage(text){
 async function transferDialog(focus){
   if(!isAuthoring)return;
   try{
-    const pro=isPro(),opts={width:620,height:pro?780:470};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const pro=isPro(),opts=dlgOpts(620,pro?780:470);
     const size=o=>new Blob([JSON.stringify(buildPackage(o))]).size;
     const info={pro,version:PKG_VERSION,focus:focus==='import'?'import':'export',count:allRows().length,levels:levels().length,
       current:{title:state.theme.title.text||'Navigation Hub',dashboards:dashCount(),rows:state.manual.length},
@@ -696,14 +714,17 @@ async function editAppearance(){
   const payload={size:{width:620,height:760},pro,free:FREE_PRESETS,
     themes:THEMES.map(x=>({id:x.id,name:x.name,tag:x.tag,light:x.light,dark:x.dark})),
     fonts:FONTS.map(f=>({id:f.id,name:f.name,tag:f.tag,stack:f.stack})),
-    A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id}};
+    canWin:canWin(),A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id,popWin:popWin()}};
+  let pw=popWin();
   const apply=A=>{
     state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group'});
     if(themeList().some(x=>x.id===A.theme))state.theme.preset=A.theme;   /* Free can only pick the first FREE_PRESETS */
     if(fontList().some(f=>f.id===A.font))state.theme.font=A.font;
     if(pro){state.listMode=A.view==='list';state.theme.dark=!!A.dark;}
+    if(typeof A.popWin==='boolean')pw=A.popWin;   /* kept only when the dialog is saved */
   };
   if(await dlg(payload,apply,redraw,'appearance.html')){
+    if(canWin())setPopWin(pw);
     try{const S=tableau.extensions.settings;S.set('hub.theme',JSON.stringify(state.theme));S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}   /* one save */
     catch(e){alert('Could not save: '+e.message);}
   }
@@ -718,7 +739,7 @@ $('licenseSel').addEventListener('change',async e=>{
 async function hierDialog(){
   if(!isAuthoring)return;
   try{
-    const pro=isPro(),opts={width:520,height:pro?660:440};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const pro=isPro(),opts=dlgOpts(520,pro?660:440);
     const empty=[0,1,2,3].map(s=>state.manual.filter(r=>!norm(r[LV_FIELDS[s]])).length);
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT}),opts);
     const r=JSON.parse(res||'{}');if(!r.hier||!pro)return;
@@ -730,7 +751,7 @@ async function hierDialog(){
 }
 async function treeDialog(){
   try{
-    const L=levels(),opts={width:540,height:680};if(tableau.DialogStyle)opts.dialogStyle=tableau.DialogStyle.Modal;
+    const L=levels(),opts=dlgOpts(540,680);
     const items=state.rows.map(r=>({p:L.map(l=>lvVal(r,l)),name:r['Dashboard Name'],status:r.Status,color:accentFor(r.Status),link:safeLink(r['Dashboard Link']),vers:r.__vers?r.__vers.map(verLabel):null}));
     await tableau.extensions.ui.displayDialogAsync(new URL('tree.html',location.href).href,JSON.stringify({levels:L.map((l,i)=>({n:i+1,type:l.type})),items,hidden:dashCount()-state.rows.length}),opts);
   }catch(e){console.warn('Tree dialog closed or failed:',e);}

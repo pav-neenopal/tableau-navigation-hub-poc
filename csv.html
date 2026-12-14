@@ -27,6 +27,9 @@ code.blk{display:block;background:#eef1f5;padding:8px;border-radius:6px;font-siz
 .foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;background:#fff;border-top:1px solid #e3e7ed}
 .foot button{padding:8px 16px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;cursor:pointer;font:inherit;font-weight:600;color:#344054}
 .foot button.primary{background:#27364b;color:#fff;border-color:#27364b}.foot button:disabled{opacity:.45;cursor:not-allowed}
+
+html,body{height:100%;overflow:hidden}.wrap{height:100vh;min-height:0}.body,.tree{min-height:0}.head,.foot{flex:none}
+@media (max-height:560px){.head{padding-top:8px!important;padding-bottom:8px!important}.foot{padding-top:8px!important;padding-bottom:8px!important}}
 </style></head><body><div class="wrap">
 <div class="head"><h2>Export / Import</h2><p>Download this hub as a CSV dashboard list or a full hub package, or bring one in.</p>
 <div class="segs"><button class="seg" id="tE">Export</button><button class="seg" id="tI">Import</button></div></div>

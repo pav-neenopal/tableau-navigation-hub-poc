@@ -29,6 +29,9 @@ button{font:inherit;cursor:pointer}.bar button{padding:7px 12px;border-radius:7p
 .empty{padding:40px 10px;text-align:center;color:#8992a0}
 .foot{display:flex;justify-content:flex-end;padding:12px 18px;background:#fff;border-top:1px solid #e3e7ed}
 .foot button{padding:8px 18px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;font-weight:600;color:#344054}
+
+html,body{height:100%;overflow:hidden}.wrap{height:100vh;min-height:0}.body,.tree{min-height:0}.head,.foot{flex:none}
+@media (max-height:560px){.head{padding-top:8px!important;padding-bottom:8px!important}.foot{padding-top:8px!important;padding-bottom:8px!important}}
 </style></head><body><div class="wrap">
 <div class="head"><h2>Hierarchy</h2><div class="sum" id="sum"></div><div class="legend" id="legend"></div></div>
 <div class="bar"><input id="q" type="search" placeholder="Find a dashboard…"><button id="exp">Expand all</button><button id="col">Collapse all</button></div>
