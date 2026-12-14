@@ -8,8 +8,8 @@ tableau.extensions.initializeDialogAsync().then(op=>{
   p.groups.forEach((g,i)=>{const v=g.values||{};const id='g'+i;
     html+='<div class="card"><h3>'+esc(g.label)+'</h3>';
     if(g.allowText) html+='<div class="field"><label>Text</label><input id="'+id+'t" type="text" value="'+esc(v.text)+'"></div>';
-    if(!g.numsOnly){
-      html+='<div class="grid"><div class="field"><label>Color</label><div class="crow"><input id="'+id+'c" type="color" value="'+(v.color||g.fallback||'#1f2937')+'"'+(v.color?'':' disabled')+'><label class="chk"><input id="'+id+'d" type="checkbox"'+(v.color?'':' checked')+'> Default</label></div></div>';
+    if(!g.numsOnly&&!g.textOnly){
+      html+='<div class="grid"><div class="field"><label>Color</label><div class="crow"><input id="'+id+'c" type="color" value="'+esc(v.color||g.fallback||'#1f2937')+'"'+(v.color?'':' disabled')+'><label class="chk"><input id="'+id+'d" type="checkbox"'+(v.color?'':' checked')+'> Default</label></div></div>';
       if(!g.colorOnly) html+='<div class="field"><label>Size (px)</label><input id="'+id+'s" type="number" min="8" max="72" placeholder="Default" value="'+esc(v.size)+'"></div>';
       html+='</div>';
       if(!g.colorOnly){
@@ -28,10 +28,10 @@ tableau.extensions.initializeDialogAsync().then(op=>{
   function collect(){
     const out={};
     p.groups.forEach((g,i)=>{const id='g'+i;const o={};
-      if(!g.numsOnly) o.color=$(id+'d').checked?'':$(id+'c').value;
-      if(g.allowText) o.text=$(id+'t').value.trim()||(g.values&&g.values.text)||'';
+      if(!g.numsOnly&&!g.textOnly) o.color=$(id+'d').checked?'':$(id+'c').value;
+      if(g.allowText) o.text=$(id+'t').value.trim();   /* empty clears the text */
       (g.nums||[]).forEach(n=>{const x=$(id+'n_'+n.key).value;o[n.key]=x===''?null:Number(x);});
-      if(!g.colorOnly&&!g.numsOnly){o.font=$(id+'f').value;o.size=Number($(id+'s').value)||null;}
+      if(!g.colorOnly&&!g.numsOnly&&!g.textOnly){o.font=$(id+'f').value;o.size=Number($(id+'s').value)||null;}
       out[g.key]=o;});
     return out;
   }

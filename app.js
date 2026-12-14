@@ -13,9 +13,8 @@ function levels(){const h=hierCfg();return isPro()?h:[{slot:h[0].slot,type:'tab'
 const lvVal=(r,l)=>norm(r[LV_FIELDS[l.slot]])||LV_DEFAULT[l.slot];
 const FREE_LIMIT=25;const isPro=()=>state.license==='pro';
 document.body.classList.add('viewer');
-const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:''};
+const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:'',preset:'standard',font:'modern'};
 state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.search={};state.lastTab=null;state.listMode=false;state.link=null;state.iid='';state.skipDetect=false;state.cols=4;state.license='free';
-function styleStr(s){s=s||{};const p=[];if(s.color)p.push('color:'+dk(s.color,'text'));if(s.font&&isPro())p.push('font-family:'+s.font);if(s.size)p.push('font-size:'+s.size+'px');return escapeHtml(p.join(';'));}
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
 /* ---- colour helpers; dark mode derives dark versions of whatever colours the author picked ---- */
@@ -31,8 +30,55 @@ function darkOf(c,role){const rgb=hex2rgb(c);if(!rgb)return c;let h=rgb2hsl(rgb)
   if(role==='bg'){l=.08+(1-l)*.2;s*=.7;}else if(role==='text'){l=Math.max(.74,1-l);s*=.8;}else{l=Math.min(.78,Math.max(.58,1-l+.12));}
   return rgb2hex(hsl2rgb([h[0],s,l]));}
 const DM=()=>isPro()&&!!state.theme.dark;
-const dk=(c,role)=>(c&&DM())?darkOf(c,role):c;
-const mixToWhite=(rgb,k)=>'rgb('+rgb.map(v=>Math.round(v+(255-v)*k)).join(',')+')';
+/* ---- colour themes and fonts ----
+   Every theme has a light palette and a matching dark palette. Free gets the first FREE_PRESETS themes and fonts (light only);
+   Pro gets all of them plus dark mode. There are no per-element custom colours or fonts on either plan. */
+const FREE_PRESETS=3;
+const TK=['pageBg','headerBg','title','desc','accent','tabs','headings','summaryBg','tileBg','tileTitle','tileNum','cardBg','cardInk','line','preview'];
+const pal=v=>Object.fromEntries(TK.map((k,i)=>[k,v[i]]));
+const mkTheme=(id,name,tag,light,dark)=>({id,name,tag,light:pal(light),dark:pal(dark)});
+const THEMES=[
+  mkTheme('standard','Standard','The original Navigation Hub look. Neutral greys, steel-blue accent.',
+    ['#f5f7fa','transparent','#1f2937','#6b7280','#344f73','#596579','#7b8492','transparent','#ffffff','#6b7280','#27364b','#ffffff','#27364b','#e2e7ed','#e9edf2'],
+    ['#0e1520','transparent','#eef2f7','#a9b6c9','#8fb3ff','#b6c0ce','#8d9bb0','transparent','#1a2433','#a9b6c9','#eef2f7','#1a2433','#e8eef7','#2c3a4f','#233045']),
+  mkTheme('slate','Executive Slate','Cool greys with a navy accent. Calm and corporate.',
+    ['#f4f6f9','#ffffff','#1b2a41','#5b6b82','#2f4b7c','#55637a','#6b7a90','transparent','#ffffff','#6b7a90','#1b2a41','#ffffff','#1b2a41','#e1e6ee','#e8edf4'],
+    ['#12161d','#181d26','#eef1f6','#a3adbd','#7f9fd6','#b2bccb','#8792a4','transparent','#1c222c','#98a3b4','#eef1f6','#1c222c','#e9edf3','#2c3442','#252c38']),
+  mkTheme('ivory','Ivory Ledger','Warm paper tones with an oxblood accent. Classic and refined.',
+    ['#f7f3ec','#fffdf8','#2b2623','#7a6e63','#8c2f39','#6d6259','#8a7d70','transparent','#fffdf8','#8a7d70','#2b2623','#fffdf9','#2b2623','#e8dfd2','#efe7da'],
+    ['#1a1714','#211d19','#f3ece2','#b5a99b','#d9737e','#c2b6a8','#998c7e','transparent','#26211c','#a89b8d','#f3ece2','#26211c','#efe7dc','#3a332b','#2f2923']),
+  mkTheme('sage','Sage Boardroom','Soft greens with a forest accent. Fresh but formal.',
+    ['#f1f5f2','#ffffff','#1f3a2e','#5f7066','#2f6b4f','#56685d','#6f8277','transparent','#ffffff','#6f8277','#1f3a2e','#ffffff','#1f3a2e','#dbe5de','#e3ebe5'],
+    ['#111814','#161f1a','#e8f1eb','#9fb2a6','#6fc19a','#adc0b3','#84978a','transparent','#1a241e','#93a699','#e8f1eb','#1a241e','#e4eee7','#2a3a31','#223029']),
+  mkTheme('frost','Nordic Frost','Icy blues with a teal accent. Crisp and modern.',
+    ['#eef4f7','#ffffff','#16324f','#5a7088','#1f7a8c','#4f6578','#6c8396','transparent','#ffffff','#6c8396','#16324f','#ffffff','#16324f','#d8e4eb','#e1ecf1'],
+    ['#0d1620','#121d29','#e6f0f6','#9cb2c4','#5cc3d3','#a9bfd0','#8098ac','transparent','#16222f','#93a9bb','#e6f0f6','#16222f','#e2edf4','#263849','#1e2e3d']),
+  mkTheme('indigo','Royal Indigo','Lavender greys with a deep indigo accent. Confident.',
+    ['#f3f2f8','#ffffff','#1f1b4d','#67658a','#4b3fa8','#5c5a80','#7a789c','transparent','#ffffff','#7a789c','#1f1b4d','#ffffff','#1f1b4d','#e2e0ef','#e9e7f4'],
+    ['#13121f','#191828','#ecebf7','#a9a7c6','#9d93f0','#b6b4d2','#8b89ab','transparent','#1e1d30','#a09ebe','#ecebf7','#1e1d30','#e8e7f5','#31304a','#28273e']),
+  mkTheme('bordeaux','Bordeaux Reserve','Blush greys with a wine accent. Luxurious and understated.',
+    ['#f6f2f3','#ffffff','#3a1f2b','#7d6670','#7b1e3a','#6e5862','#8d7680','transparent','#ffffff','#8d7680','#3a1f2b','#ffffff','#3a1f2b','#eadde2','#f0e6ea'],
+    ['#1a1215','#21171b','#f4e9ed','#b9a2ab','#e07a98','#c6b0b9','#9c8690','transparent','#271b20','#ad97a0','#f4e9ed','#271b20','#f0e4e9','#3d2c33','#33242a']),
+  mkTheme('admiralty','Admiralty Gold','Navy and antique gold on ivory. Premium, ceremonial.',
+    ['#f5f3ee','#ffffff','#14233c','#5d6878','#9a7b2f','#4d5a6d','#7a8494','transparent','#ffffff','#7a8494','#14233c','#ffffff','#14233c','#e4e0d6','#ebe7dd'],
+    ['#0f1a2b','#15233a','#f1f5fb','#a9b7cc','#d4af37','#b4c0d3','#8fa0b8','transparent','#18263d','#9fb0c8','#f1f5fb','#18263d','#eef3fa','#2a3b57','#22324d']),
+  mkTheme('graphite','Graphite Copper','Charcoal greys with a copper glow. Bold and sophisticated.',
+    ['#f4f3f1','#ffffff','#22252a','#6b6f76','#b06a3b','#5d6168','#7d8189','transparent','#ffffff','#7d8189','#22252a','#ffffff','#22252a','#e3e1dd','#eceae6'],
+    ['#17191d','#1f2228','#f2f2f0','#a3a7ae','#d08a5b','#b3b7be','#8e939b','transparent','#22262d','#9ba0a8','#f2f2f0','#22262d','#eeeeec','#30353d','#2b3038'])];
+/* system fonts only: nothing is downloaded, so it works behind any firewall. Sizes and weights per role are set in styles.css */
+const FONTS=[
+  {id:'modern',name:'Modern Sans',tag:'Segoe UI. Clean and neutral.',stack:"'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif"},
+  {id:'tableau',name:'Tableau',tag:'Matches the look of Tableau.',stack:"'Tableau Book', 'Tableau Regular', 'Segoe UI', Arial, sans-serif"},
+  {id:'classic',name:'Classic Serif',tag:'Georgia. Formal, report style.',stack:"Georgia, Cambria, 'Times New Roman', serif"},
+  {id:'humanist',name:'Humanist',tag:'Calibri. Friendly, Office-like.',stack:"Calibri, Candara, 'Segoe UI', 'Gill Sans', Arial, sans-serif"},
+  {id:'geometric',name:'Geometric',tag:'Century Gothic. Modern and airy.',stack:"'Century Gothic', 'Avenir Next', Avenir, Futura, 'Segoe UI', sans-serif"},
+  {id:'editorial',name:'Editorial Serif',tag:'Palatino. Annual-report elegance.',stack:"'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif"},
+  {id:'swiss',name:'Swiss Grotesk',tag:'Helvetica. Crisp and precise.',stack:"'Helvetica Neue', Helvetica, Arial, sans-serif"},
+  {id:'trebuchet',name:'Trebuchet',tag:'Trebuchet MS. Compact and readable.',stack:"'Trebuchet MS', 'Lucida Grande', 'Segoe UI', sans-serif"}];
+const themeList=()=>isPro()?THEMES:THEMES.slice(0,FREE_PRESETS);
+const fontList=()=>isPro()?FONTS:FONTS.slice(0,FREE_PRESETS);
+function preset(){const id=state.theme&&state.theme.preset;return themeList().find(x=>x.id===id)||THEMES[0];}   /* a Pro theme on a Free workbook falls back to Standard */
+function hubFont(){const id=state.theme&&state.theme.font;return fontList().find(x=>x.id===id)||FONTS[0];}
 /* Container colours, both derived from the page background so containers stand out from it and from the cards.
    Light background -> darker border and a slightly darker fill; dark background -> lighter border and a slightly lighter fill. */
 function containerColors(bg){
@@ -46,31 +92,29 @@ function containerColors(bg){
   return {light,fill:ks.map(k=>mix(light?.09+.07*k:.08+.045*k)),border:ks.map(k=>mix(light?.2+.07*k:.2+.05*k))};
 }
 function applyTheme(){
-  const t=state.theme,r=document.documentElement.style;
-  const te=$('appTitle');te.textContent=t.title.text||DEFAULT_THEME.title.text;
-  te.style.color=dk(t.title.color,'text')||'';te.style.fontFamily=isPro()?t.title.font||'':'';te.style.fontSize=px(t.title.size||26);
+  const t=state.theme,r=document.documentElement.style,P=preset(),F=hubFont(),dm=DM(),c=dm?P.dark:P.light,pro=isPro();
+  const set=(v,x)=>x?r.setProperty(v,x):r.removeProperty(v);
+  const te=$('appTitle');te.textContent=t.title.text||DEFAULT_THEME.title.text;te.style.color='';te.style.fontFamily='';te.style.fontSize='';
   $('titleBox').style.width=px(t.title.w);$('titleBox').style.height=px(t.title.h);
   const d=t.desc,de=$('appDesc'),db=$('descBox');
   de.textContent=d.text||(isAuthoring?'Add description':'');de.classList.toggle('placeholder',!d.text);
-  de.style.color=dk(d.color,'text')||'';de.style.fontFamily=isPro()?d.font||'':'';de.style.fontSize=px(d.size||14);
+  de.style.color='';de.style.fontFamily='';de.style.fontSize='';
   db.style.width=px(d.w);db.style.height=px(d.h);db.hidden=!d.text&&!isAuthoring;
-  const has=isPro()&&!!t.logo.src,lb=$('logoBox');
+  const has=pro&&!!t.logo.src,lb=$('logoBox');
   if(has)$('logoImg').src=t.logo.src;$('logoImg').hidden=!has;$('logoEmpty').hidden=has;$('logoRemoveBtn').hidden=!has;
-  lb.hidden=!isPro()||(!has&&!isAuthoring);lb.style.height=px(t.logo.h||56);lb.style.width=px(t.logo.w);
+  lb.hidden=!pro||(!has&&!isAuthoring);lb.style.height=px(t.logo.h||56);lb.style.width=px(t.logo.w);
   const hb=$('headerBox');hb.style.borderRadius=px(t.header.radius);hb.style.height=px(t.header.height);hb.style.padding=px(t.header.padding);hb.style.margin=px(t.header.outer);
   const sb=$('summaryBox'),s=t.summary;sb.style.borderRadius=px(s.radius);sb.style.height=px(s.height);sb.style.padding=px(s.padding);sb.style.margin=px(s.outer)+' '+px(s.outer)+' '+(s.outer?px(s.outer):'15px');
-  const sbg=dk(s.bg,'bg');sbg?r.setProperty('--summary-bg',sbg):r.removeProperty('--summary-bg');
-  const hbg=dk(t.headerBg,'bg');hbg?r.setProperty('--header-bg',hbg):r.removeProperty('--header-bg');
-  const dm=DM(),pbg=dm?(t.pageBg?darkOf(t.pageBg,'bg'):'#0e1520'):t.pageBg;document.body.classList.toggle('dark',dm);
-  pbg?r.setProperty('--page-bg',pbg):r.removeProperty('--page-bg');
-  const acc=dk(t.accent,'accent');acc?r.setProperty('--accent',acc):r.removeProperty('--accent');
-  {const cc=containerColors(pbg);cc.fill.forEach((f,k)=>{r.setProperty('--cf'+k,f);r.setProperty('--cb'+k,cc.border[k]);});
-    /* default text colours follow the background so text stays readable on light and dark pages (custom text colours still win) */
-    const ink=lt=>lt?['#1f2937','#566072']:['#eef2f7','#b6c0ce'],pg=ink(cc.light),hd=ink(hbg?containerColors(hbg).light:cc.light);
-    r.setProperty('--ink',pg[0]);r.setProperty('--ink-soft',pg[1]);r.setProperty('--hdr-ink',hd[0]);r.setProperty('--hdr-ink-soft',hd[1]);
-    const base=hex2rgb(pbg)||[14,21,32];   /* dark-mode surfaces for cards, tiles and inputs, tinted by the page colour */
-    if(dm){r.setProperty('--dk-s1',mixToWhite(base,.2));r.setProperty('--dk-s2',mixToWhite(base,.28));r.setProperty('--dk-line',mixToWhite(base,.34));}
-    else{['--dk-s1','--dk-s2','--dk-line'].forEach(v=>r.removeProperty(v));}}
+  /* colours come only from the selected theme: its light palette, or its dark palette when Pro dark mode is on */
+  document.body.classList.toggle('dark',dm);
+  [['--page-bg','pageBg'],['--header-bg','headerBg'],['--summary-bg','summaryBg'],['--accent','accent'],['--title-ink','title'],['--desc-ink','desc'],['--tab-ink','tabs'],['--heading-ink','headings'],
+   ['--tile-bg','tileBg'],['--tile-title-ink','tileTitle'],['--tile-num-ink','tileNum'],['--card-bg','cardBg'],['--card-ink','cardInk'],['--card-line','line'],['--preview-bg','preview']].forEach(([v,k])=>set(v,c[k]));
+  const cc=containerColors(c.pageBg);cc.fill.forEach((f,k)=>{r.setProperty('--cf'+k,f);r.setProperty('--cb'+k,cc.border[k]);});
+  const ink=lt=>lt?['#1f2937','#566072']:['#eef2f7','#b6c0ce'],pi=ink(cc.light),hd=ink(/^#/.test(c.headerBg)?containerColors(c.headerBg).light:cc.light);
+  r.setProperty('--ink',pi[0]);r.setProperty('--ink-soft',pi[1]);r.setProperty('--hdr-ink',hd[0]);r.setProperty('--hdr-ink-soft',hd[1]);
+  if(dm){set('--dk-s1',c.cardBg);set('--dk-s2',c.preview);set('--dk-line',c.line);}else ['--dk-s1','--dk-s2','--dk-line'].forEach(v=>r.removeProperty(v));
+  /* one font family for the whole hub; each text role keeps its own size and weight (styles.css) */
+  r.fontFamily=F.stack;
 }
 function mergeTheme(t){const m=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile','tileTitle','tileNum','tabs','headings'].forEach(k=>{m[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});return m;}
 async function saveTheme(){
@@ -82,7 +126,7 @@ async function openDialog(payload,page){
   if(!isAuthoring) return null;
   try{
     const url=new URL(page||'dialog.html',location.href).href;
-    const opts=payload.size||{width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.allowText?330:270)))+Math.ceil((g.nums||[]).length/2)*66,130))};
+    const opts=payload.size||{width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.textOnly?110:(g.allowText?330:270))))+Math.ceil((g.nums||[]).length/2)*66,130))};
     if(tableau.DialogStyle) opts.dialogStyle=tableau.DialogStyle.Modeless;   /* modeless: the hub stays visible while editing */
     const res=await tableau.extensions.ui.displayDialogAsync(url,JSON.stringify(payload),opts);
     return res?JSON.parse(res):null;
@@ -104,10 +148,10 @@ const WH=[{key:'w',label:'Width (px)'},{key:'h',label:'Height (px)'}];
 const BOX=[{key:'radius',label:'Corner rounding (px)'},{key:'height',label:'Height (px)'},{key:'padding',label:'Inner padding (px)'},{key:'outer',label:'Outer padding (px)'}];
 const proNums=n=>isPro()?n:[];   /* sizes and dimensions are Pro; Free edits text, font and colours only */
 async function editTitle(){
-  if(await dlg({heading:'Edit title',groups:[{key:'title',label:'Title',allowText:true,nums:proNums(WH),values:state.theme.title}]},r=>{state.theme.title=Object.assign({},state.theme.title,r.title);},redraw))persist();
+  if(await dlg({heading:'Edit title',groups:[{key:'title',label:'Title',allowText:true,textOnly:true,nums:proNums(WH),values:state.theme.title}]},r=>{state.theme.title=Object.assign({},state.theme.title,r.title);},redraw))persist();
 }
 async function editDesc(){
-  if(await dlg({heading:'Edit description',groups:[{key:'desc',label:'Description',allowText:true,nums:proNums(WH),values:state.theme.desc}]},r=>{state.theme.desc=Object.assign({},state.theme.desc,r.desc);if(!r.desc.text)state.theme.desc.text='';},redraw))persist();
+  if(await dlg({heading:'Edit description',groups:[{key:'desc',label:'Description',allowText:true,textOnly:true,nums:proNums(WH),values:state.theme.desc}]},r=>{state.theme.desc=Object.assign({},state.theme.desc,r.desc);if(!r.desc.text)state.theme.desc.text='';},redraw))persist();
 }
 async function editLogoSize(){
   if(!isPro())return;
@@ -125,11 +169,11 @@ async function editStatusColors(){
 }
 async function editSummary(){
   if(!isPro())return;
-  if(await dlg({heading:'Summary layout',groups:[{key:'summary',label:'Summary container',numsOnly:true,nums:BOX,values:state.theme.summary},{key:'sbg',label:'Background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.summary.bg}}]},r=>{state.theme.summary=Object.assign({},state.theme.summary,r.summary,{bg:r.sbg.color});},redraw))persist();
+  if(await dlg({heading:'Summary layout',groups:[{key:'summary',label:'Summary container',numsOnly:true,nums:BOX,values:state.theme.summary}]},r=>{state.theme.summary=Object.assign({},state.theme.summary,r.summary);},redraw))persist();
 }
 async function editTile(){
   if(!isPro())return;
-  if(await dlg({heading:'Tile size',groups:[{key:'tile',label:'All tiles',numsOnly:true,nums:WH,values:state.theme.tile},{key:'tbg',label:'Tile background',colorOnly:true,fallback:'#ffffff',values:{color:state.theme.tile.bg}}]},r=>{state.theme.tile=Object.assign({},state.theme.tile,r.tile,{bg:r.tbg.color});},redraw))persist();
+  if(await dlg({heading:'Tile size',groups:[{key:'tile',label:'All tiles',numsOnly:true,nums:WH,values:state.theme.tile}]},r=>{state.theme.tile=Object.assign({},state.theme.tile,r.tile);},redraw))persist();
 }
 async function logoFromFile(file){
   if(!isAuthoring||!file)return;
@@ -140,15 +184,6 @@ async function logoFromFile(file){
     cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
     state.theme.logo=Object.assign({},state.theme.logo,{src:cv.toDataURL('image/png')});applyTheme();persist();
   }catch(e){alert('Logo could not be saved: '+e.message);}
-}
-async function editTextStyle(key,heading){
-  if(await dlg({heading,groups:[{key:'t',label:heading,values:state.theme[key]}]},r=>{state.theme[key]=r.t;},redraw))persist();
-}
-async function editCard(link){
-  const cs=state.cardStyles[link]||{};
-  const ok=await dlg({heading:'Format card',groups:[{key:'name',label:'Card name',values:cs.name},{key:'status',label:'Tag text',values:cs.status},{key:'bg',label:'Card background',colorOnly:true,fallback:'#ffffff',values:{color:cs.bg}}]},
-    r=>{state.cardStyles[link]=Object.assign({},state.cardStyles[link],{name:r.name,status:r.status,bg:r.bg.color});},render);
-  if(ok){try{await saveAll();}catch(e){alert('Could not save: '+e.message);}}
 }
 function norm(v){ return String(v ?? '').trim(); }
 function safeLink(u){u=norm(u);return /^https?:\/\//i.test(u)?u:'#';}
@@ -281,7 +316,7 @@ function defaultAccent(s){
   if(k==='published'||k==='production')return KNOWN_ACCENT.live;
   let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;return ACCENT_PALETTE[h%ACCENT_PALETTE.length];
 }
-function accentFor(s){const c=(state.theme.statusColors||{})[skey(s)]||defaultAccent(s);return(s==='__all'&&DM())?darkOf(c,'accent'):c;}
+function accentFor(s){const sc=(state.theme.statusColors||{})[skey(s)],c=/^#[0-9a-f]{6}$/i.test(sc||'')?sc:defaultAccent(s);return(s==='__all'&&DM())?darkOf(c,'accent'):c;}
 function statusInline(s){const c=accentFor(s);return escapeHtml('background:'+c+'22;color:'+c);}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function statusClass(s){return s.toLowerCase().replace(/[^a-z]/g,'');}
@@ -292,13 +327,13 @@ function renderSummary(rows){
   box.hidden=!state.rows.length;
   const statuses=[...new Set(state.rows.map(r=>r.Status))];
   const items=[['Total',rows.length,accentFor('__all')],...statuses.map(s=>[s,rows.filter(r=>r.Status===s).length,accentFor(s)])];
-  const w=t.tile.w,ts=[w?'flex:0 0 '+w+'px':'',t.tile.h?'height:'+t.tile.h+'px':'',t.tile.bg?'background:'+dk(t.tile.bg,'bg'):''].filter(Boolean).join(';');
-  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title hdr-box" data-label="Tile title" style="${styleStr(t.tileTitle)}"><span>${escapeHtml(lab)}</span><span class="hdr-tools author-only"><button data-sum="tileTitle" title="Edit title text">✎</button></span></div><div class="sum-num hdr-box" data-label="Tile number" style="${styleStr(t.tileNum)}"><span>${n} ${n===1?'dashboard':'dashboards'}</span><span class="hdr-tools author-only"><button data-sum="tileNum" title="Edit number text">✎</button></span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size and background">✎</button></span></div>`).join('');
+  const tw=Number(t.tile.w)||0,th=Number(t.tile.h)||0,ts=[tw?'flex:0 0 '+tw+'px':'',th?'height:'+th+'px':''].filter(Boolean).join(';');
+  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title"><span>${escapeHtml(lab)}</span></div><div class="sum-num"><span>${n} ${n===1?'dashboard':'dashboards'}</span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size">\u270e</button></span></div>`).join('');
 }
 let NARROW=false;   /* true when cards sit in a single narrow column (Board layout) */
 const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L).map(l=>lvVal(r,l)).join(' › ');};
-function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
-function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading" style="${styleStr(state.theme.headings)}"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span><button class="edit-btn author-only" data-edit-headings title="Edit heading text">✎</button></div><div class="ctr-body">${inner}</div></section>`;}
+function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
+function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span></div><div class="ctr-body">${inner}</div></section>`;}
 const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
 function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${rows.map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
 /* one level of the hierarchy: tab levels become a button row, group levels become nested containers */
@@ -335,9 +370,8 @@ function render(){
   if(rootTab){if(!sectors.includes(state.activeSector))state.activeSector=sectors[0]||'';}else state.activeSector='';
   if(state.lastTab!==searchKey()){state.lastTab=searchKey();$('nameSearch').value=state.search[searchKey()]||'';}
   $('sectorTabs').hidden=!rootTab;
-  $('sectorTabs').innerHTML=rootTab?sectors.map(s=>`<button class="sector-tab ${s===state.activeSector?'active':''}" data-sector="${escapeHtml(s)}" style="${styleStr(state.theme.tabs)}">${escapeHtml(s)}</button>`).join('')+'<button class="edit-btn author-only" data-edit-tabs title="Edit switch button text">✎</button>':'';
+  $('sectorTabs').innerHTML=rootTab?sectors.map(s=>`<button class="sector-tab ${s===state.activeSector?'active':''}" data-sector="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join(''):'';
   $('sectorTabs').querySelectorAll('[data-sector]').forEach(b=>b.addEventListener('click',()=>{state.activeSector=b.dataset.sector;render();}));
-  const et=$('sectorTabs').querySelector('[data-edit-tabs]');if(et)et.addEventListener('click',()=>editTextStyle('tabs','Switch button text'));
   const secRows=rootTab?state.rows.filter(r=>lvVal(r,root)===state.activeSector):state.rows;
   const statuses=[...new Set(secRows.map(r=>r.Status))];
   if(state.status!=='All'&&!statuses.includes(state.status)) state.status='All';
@@ -357,7 +391,6 @@ function render(){
   else{html=lvHtml(rows,0,[],[],0,L,lastG,0);if(lastG<0)html='<section class="ctr d0 plain"><div class="ctr-body">'+html+'</div></section>';}
   content.innerHTML=html;
   content.querySelectorAll('[data-lvtab]').forEach(b=>b.addEventListener('click',()=>{state.sel[b.dataset.lvtab]=b.dataset.val;render();}));
-  content.querySelectorAll('[data-edit-headings]').forEach(b=>b.addEventListener('click',()=>editTextStyle('headings','Section heading text')));
   content.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
     content.querySelectorAll('.dashboard-card[draggable]').forEach(c=>{
@@ -370,7 +403,6 @@ function render(){
   }
   content.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone)forgetCard(gone);state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
   content.querySelectorAll('[data-span]').forEach(s=>s.addEventListener('change',async()=>{const l=s.dataset.span;state.cardStyles[l]=Object.assign({},state.cardStyles[l],{span:s.value});try{await saveAll();}catch(e){alert('Could not save: '+e.message);}render();}));
-  content.querySelectorAll('[data-format]').forEach(b=>b.addEventListener('click',()=>editCard(b.dataset.format)));
   content.querySelectorAll('[data-addver]').forEach(b=>b.addEventListener('click',()=>addDashboard(null,b.dataset.addver)));
   bindVsel(content);
   content.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
@@ -380,7 +412,7 @@ function cardHtml(r,cnt){
   const key=primaryLinkFor(r),cs=state.cardStyles[key]||{},nav=safeLink(r['Dashboard Link']),img=state.images[key]||'',title=r['Dashboard Name'],id=escapeHtml(r.manualId||'');
   const L=levels(),byStatus=groupKey()==='Status',tag=byStatus?lineage(r,L):r.Status,tip=byStatus?'Lineage: '+L.map(l=>lvVal(r,l)).join(' › '):'Status';
   const vsel=r.__vers?`<select class="vsel" data-vsel="${escapeHtml(r.__k)}" title="Version">${r.__vers.map(v=>`<option value="${escapeHtml(rid(v))}"${rid(v)===rid(r)?' selected':''}>${escapeHtml(verLabel(v))}</option>`).join('')}</select>`:'';
-  return `<article class="dashboard-card" data-id="${id}" ${isAuthoring?'draggable="true"':''} style="${cs.bg?'background:'+escapeHtml(dk(cs.bg,'bg'))+';':''}grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title" style="${styleStr(cs.name)}">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)+';'}${styleStr(cs.status)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" draggable="false" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button><button data-format="${escapeHtml(key)}">Format</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button><select data-span="${escapeHtml(key)}" title="Card width">${spanOpts(cs.span)}</select>`:''}</div>`:''}</article>`;
+  return `<article class="dashboard-card" data-id="${id}" ${isAuthoring?'draggable="true"':''} style="grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" draggable="false" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button><select data-span="${escapeHtml(key)}" title="Card width">${spanOpts(cs.span)}</select>`:''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -427,7 +459,7 @@ $('logoRemoveBtn').addEventListener('click',()=>{state.theme.logo=Object.assign(
 $('appearanceBtn').addEventListener('click',editAppearance);
 $('summaryBox').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='summaryLayoutBtn')return editSummary();
-  const k=b.dataset.sum;if(k==='size')editTile();else if(k==='tileTitle')editTextStyle('tileTitle','Tile title text');else if(k==='tileNum')editTextStyle('tileNum','Tile number text');});
+  const k=b.dataset.sum;if(k==='size')editTile();});
 $('imagePicker').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file||!state.pendingImageLink)return;if(file.size>12*1024*1024){alert('Choose an image smaller than 12 MB.');return;}try{state.images[state.pendingImageLink]=await compressImage(file);await saveImages();render();}catch(err){alert('Image could not be saved. Try a smaller JPG or PNG. '+err.message);}});
 function refresh(){
   rebuildRows();render();const n=dashCount(),shown=state.rows.length;
@@ -573,35 +605,22 @@ async function initLink(){
   regWrite();
 }
 function applyLicense(){const p=isPro();updateAccessUi();document.body.classList.toggle('free',!p);$('csvBtn').textContent=p?'Export / Import CSV':'Export CSV';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
-function colorSpecs(){
-  const T=()=>state.theme;
-  return [
-    ['Page background','#f5f7fa',()=>T().pageBg,v=>T().pageBg=v],
-    ['Header background','#ffffff',()=>T().headerBg,v=>T().headerBg=v],
-    ['Title text','#1f2937',()=>T().title.color,v=>T().title.color=v],
-    ['Description text','#6b7280',()=>T().desc.color,v=>T().desc.color=v],
-    ['Accent (links and active switch)','#344f73',()=>T().accent,v=>T().accent=v],
-    ['Switch button text','#596579',()=>T().tabs.color,v=>T().tabs.color=v],
-    ['Section headings','#7b8492',()=>T().headings.color,v=>T().headings.color=v],
-    ['Summary background','#ffffff',()=>T().summary.bg,v=>T().summary.bg=v],
-    ['Summary tile background','#ffffff',()=>T().tile.bg,v=>T().tile.bg=v],
-    ['Summary tile titles','#6b7280',()=>T().tileTitle.color,v=>T().tileTitle.color=v],
-    ['Summary tile numbers','#27364b',()=>T().tileNum.color,v=>T().tileNum.color=v]];
-}
 async function editAppearance(){
   if(!isAuthoring)return;
-  const C=colorSpecs();
-  const payload={size:{width:500,height:780},pro:isPro(),
-    A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark},
-    colors:C.map(c=>({label:c[0],fallback:c[1],value:c[2]()||''}))};
+  const pro=isPro();
+  const payload={size:{width:620,height:840},pro,free:FREE_PRESETS,
+    themes:THEMES.map(x=>({id:x.id,name:x.name,tag:x.tag,light:x.light,dark:x.dark})),
+    fonts:FONTS.map(f=>({id:f.id,name:f.name,tag:f.tag,stack:f.stack})),
+    A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id}};
   const apply=A=>{
     state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group'});
-    if(isPro()){state.listMode=A.view==='list';state.theme.dark=!!A.dark;}
-    A.colors.forEach((v,i)=>C[i][3](v||''));
+    if(themeList().some(x=>x.id===A.theme))state.theme.preset=A.theme;   /* Free can only pick the first FREE_PRESETS */
+    if(fontList().some(f=>f.id===A.font))state.theme.font=A.font;
+    if(pro){state.listMode=A.view==='list';state.theme.dark=!!A.dark;}
   };
   if(await dlg(payload,apply,redraw,'appearance.html')){
-    await persist();
-    try{const S=tableau.extensions.settings;S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(e){console.warn(e);}
+    try{const S=tableau.extensions.settings;S.set('hub.theme',JSON.stringify(state.theme));S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}   /* one save */
+    catch(e){alert('Could not save: '+e.message);}
   }
 }
 /* License switch - testing only. Persisted in the workbook. */
