@@ -347,7 +347,7 @@ function renderSummary(rows){
   const statuses=[...new Set(state.rows.map(r=>r.Status))];
   const items=[['Total',rows.length,accentFor('__all')],...statuses.map(s=>[s,rows.filter(r=>r.Status===s).length,accentFor(s)])];
   const tw=Number(t.tile.w)||0,th=Number(t.tile.h)||0,ts=[tw?'flex:0 0 '+tw+'px':'',th?'height:'+th+'px':''].filter(Boolean).join(';');
-  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title"><span>${escapeHtml(lab)}</span></div><div class="sum-num"><span>${n} ${n===1?'dashboard':'dashboards'}</span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size">\u270e</button></span></div>`).join('');
+  $('summaryTiles').innerHTML=items.map(([lab,n,ac])=>`<div class="sum-tile hdr-box" data-label="Tile" style="${escapeHtml([ts,'border-top:4px solid '+ac].filter(Boolean).join(';'))}"><div class="sum-title"><span>${escapeHtml(lab)}</span></div><div class="sum-num"><span>${n} ${n===1?'Dashboard':'Dashboards'}</span></div><span class="hdr-tools author-only pro-only"><button data-sum="size" title="Tile size">\u270e</button></span></div>`).join('');
 }
 let NARROW=false;   /* true when cards sit in a single narrow column (Board layout) */
 const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L).map(l=>lvVal(r,l)).join(' › ');};
