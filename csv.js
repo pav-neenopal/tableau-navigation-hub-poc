@@ -35,15 +35,15 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       h+=`<div class="card"><h3>CSV columns</h3><code class="blk">${esc(cols)}</code><p class="hint">${Number(P.count)||0} rows. Images, theme and layout are not part of a CSV${pro?'. Use a hub package for those':''}.</p></div>`;
     }else{
       const bytes=opt.images?C.bytes.all:C.bytes.noImages,imgBytes=Math.max(0,C.bytes.all-C.bytes.noImages);
-      h+=`<div class="card"><h3>Hub package</h3><div class="sum">${stat(C.dashboards,'dashboards')}${stat(C.images,'images')}${stat(C.levels,'hierarchy levels')}${stat(kb(bytes),'package size')}</div><ul class="inc">
+      h+=`<div class="card"><h3>Hub package</h3><div class="sum">${stat(C.dashboards,'dashboards')}${stat(C.images,'card images')}${stat(C.logo?'Yes':'No','logo')}${stat(C.levels,'hierarchy levels')}${stat(kb(bytes),'package size')}</div><ul class="inc">
         <li><b>Dashboards</b>: every card with its levels, status, description, link and versions (${esc(C.rows)} rows)</li>
-        <li><b>Design</b>: ${esc(C.theme)} theme${C.dark?' in dark mode':''}, ${esc(C.font)} font, layout and card widths</li>
-        <li><b>Header</b>: the title \u201c${esc(C.title)}\u201d, description, logo and sizes</li>
+        <li><b>Design</b>: ${esc(C.theme)} theme${C.dark?' in dark mode':''}, ${esc(C.font)} font and layout</li>
+        <li><b>Header</b>: the title \u201c${esc(C.title)}\u201d, description and ${C.logo?'logo':'logo (none added yet)'}</li>
         <li><b>Structure</b>: ${esc(C.levels)} hierarchy levels, the ${C.view==='list'?'list':'card'} view and status colours</li></ul>
-        <label class="chk"><input type="checkbox" id="oi" ${opt.images?'checked':''}><span>Card images and logo <span class="hint">(${kb(imgBytes)})</span></span></label>
+        <label class="chk"><input type="checkbox" id="oi" ${opt.images?'checked':''}><span>Card images <span class="hint">(${kb(imgBytes)})</span></span></label>
         <label class="chk"><input type="checkbox" id="oa" ${opt.access?'checked':''}><span>Access control lists <span class="hint">(${esc(C.access)} dashboards have user names or groups)</span></span></label>
         <p class="hint">Not included: the license, this hub's own ID and links to other hubs, so the package can start a hub in any workbook.</p>
-        ${bytes>BIG?`<div class="warn">This package is large (${kb(bytes)}). It is stored inside the workbook it is loaded into, so very large packages can fail to load or make the workbook slow. Leaving out card images makes it much smaller.</div>`:''}</div>`;
+        ${bytes>BIG?`<div class="warn">This package is large (${kb(bytes)}). It is stored inside the workbook it is loaded into, so very large packages can fail to load or make the workbook slow. Leaving out card images makes it much smaller. The logo is always included.</div>`:''}</div>`;
     }
     $('body').innerHTML=h;
     $('body').querySelectorAll('.fmt').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;drawExport();});
@@ -82,7 +82,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     return{sel:{kind:'package',file:name,bytes,title:String((t.title&&t.title.text)||(b.source&&b.source.title)||'Navigation Hub'),
       when:b.exportedAt&&!isNaN(Date.parse(b.exportedAt))?new Date(b.exportedAt).toLocaleString():'',wb:b.source&&b.source.workbook?String(b.source.workbook):'',
       dash:new Set(rows.map(r=>LVF.map(k=>String(r[k]||'').trim().toLowerCase()).join('|'))).size,
-      images:Object.keys(b.images&&typeof b.images==='object'?b.images:{}).length+((t.logo&&t.logo.src)?1:0),
+      images:Object.keys(b.images&&typeof b.images==='object'?b.images:{}).length,logo:!!(t.logo&&t.logo.src),
       levels:Array.isArray(t.hier)&&t.hier.length>=2&&t.hier.length<=4?t.hier.length:2,access:rows.filter(r=>r.Users||r.UserGroups).length,
       theme:th?th.name:'Executive Slate',font:fo?fo.name:'Modern Sans',dark:!!t.dark,view:((b.view&&b.view.mode==='list')||b.mode==='list')?'List':'Cards',notes}};
   }
@@ -102,7 +102,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     if(s&&s.kind==='package'){
       h+=`<div class="card"><h3>Hub package</h3><div class="pk-t">${esc(s.title)}</div>
         <div class="hint">${esc(s.file)} \u00b7 ${kb(s.bytes)}${s.when?' \u00b7 saved '+esc(s.when):''}${s.wb?' from \u201c'+esc(s.wb)+'\u201d':''}</div>
-        <div class="sum">${stat(s.dash,'dashboards')}${stat(s.images,'images')}${stat(s.levels,'levels')}${stat(s.access,'with access lists')}</div>
+        <div class="sum">${stat(s.dash,'dashboards')}${stat(s.images,'card images')}${stat(s.logo?'Yes':'No','logo')}${stat(s.levels,'levels')}${stat(s.access,'with access lists')}</div>
         <p>Theme: <b>${esc(s.theme)}</b>${s.dark?' (dark mode)':''} \u00b7 Font: <b>${esc(s.font)}</b> \u00b7 View: <b>${esc(s.view)}</b></p>
         ${s.notes.map(n=>`<div class="warn">${esc(n)}</div>`).join('')}</div>`;
       if(C.dashboards)h+=`<div class="warn"><label class="chk"><input type="checkbox" id="cf" ${ok?'checked':''}><span><b>Replace this hub.</b> Its ${esc(C.dashboards)} dashboards, images and design are replaced by the package. This can't be undone, so export a package of this hub first if you may need it.</span></label></div>`;

@@ -176,3 +176,21 @@ body.dark .sector-tab.active,body.dark .level-tabs .sector-tab.active{color:var(
 body:not(.viewer) .app-header:hover{outline:none!important}
 body:not(.viewer) .app-header::before{content:none!important}
 #brandBadge b{font-weight:750;color:var(--title-ink,#27364b)}
+
+/* ---- card image: click to enlarge, or click the empty space to add one ---- */
+button.preview{display:flex;width:100%;padding:0;margin:0;border:0;border-radius:0;font:inherit;font-weight:400;color:var(--ink-soft,#8a94a3);background:var(--preview-bg,#e9edf2)}
+button.preview.zoomable{cursor:zoom-in}
+button.preview.zoomable:hover img{transform:scale(1.03)}
+.preview img{transition:transform .25s ease}
+button.preview.add-img{cursor:pointer}
+button.preview.add-img:hover,button.preview.add-img:focus-visible{outline:2px dashed var(--accent,#344f73);outline-offset:-6px}
+button.preview.add-img:hover .image-empty{color:var(--accent,#344f73)}
+.zoom{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.72);animation:zf .15s ease}
+@keyframes zf{from{opacity:0}to{opacity:1}}
+.zoom-in{display:flex;flex-direction:column;max-width:min(1100px,100%);max-height:100%;background:var(--card-bg,#fff);border-radius:12px;overflow:hidden;box-shadow:0 12px 40px #0006}
+.zoom-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--preview-bg,#e9edf2)}
+.zoom-img img{display:block;max-width:100%;max-height:calc(100vh - 110px);object-fit:contain}
+.zoom-bar{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--card-line,#e2e7ed)}
+.zoom-bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--card-ink,#27364b)}
+.zoom-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.zoom-acts button{padding:6px 10px;font-size:12px}
+.zoom-x{min-width:32px}

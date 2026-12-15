@@ -306,7 +306,7 @@ async function addDashboard(editId,tplId){
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({pro:isPro(),versions:[...new Set(state.manual.map(m=>norm(m.Version)).filter(Boolean))],statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,tpl:tpl?Object.assign({},tpl):null,image:src?(state.images[primaryLinkFor(src)]||''):''}),opts);
     const r=JSON.parse(res||'{}');
     if(!r.item) return;
-    const img=r.item.image;delete r.item.image;
+    const img=r.item.image,rmImg=!!r.item.removeImage;delete r.item.image;delete r.item.removeImage;
     if(tpl)LV_FIELDS.forEach(f=>{if(r.item[f]===undefined&&tpl[f]!==undefined)r.item[f]=tpl[f];});   /* a new version inherits the levels that are hidden on this plan */
     let target;
     if(cur){
@@ -318,6 +318,7 @@ async function addDashboard(editId,tplId){
       target=cur;
     } else {target=Object.assign({manualId:'m'+Date.now()},r.item);state.manual.push(target);}
     if(img) state.images[primaryLinkFor(target)]=img;
+    else if(rmImg&&cur) delete state.images[primaryLinkFor(target)];   /* Remove image in the Edit dialog */
     await saveAll();await refresh();
   }catch(e){console.warn('Add dashboard dialog closed or failed:',e);}
 }
@@ -424,17 +425,17 @@ function render(){
       sec.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();sec.classList.remove('drop-over');moveCard(e.dataTransfer.getData('text/plain'),JSON.parse(sec.dataset.path));});});
   }
   content.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone)forgetCard(gone);state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
-  content.querySelectorAll('[data-span]').forEach(s=>s.addEventListener('change',async()=>{const l=s.dataset.span;state.cardStyles[l]=Object.assign({},state.cardStyles[l],{span:s.value});try{await saveAll();}catch(e){alert('Could not save: '+e.message);}render();}));
   content.querySelectorAll('[data-addver]').forEach(b=>b.addEventListener('click',()=>addDashboard(null,b.dataset.addver)));
   bindVsel(content);
   content.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
+  content.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>zoomImage(b.dataset.zoom,b.dataset.nav,b.dataset.title)));
   content.querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
 }
 function cardHtml(r,cnt){
   const key=primaryLinkFor(r),cs=state.cardStyles[key]||{},nav=safeLink(r['Dashboard Link']),img=state.images[key]||'',title=r['Dashboard Name'],id=escapeHtml(r.manualId||'');
   const L=levels(),byStatus=groupKey()==='Status',tag=byStatus?lineage(r,L):r.Status,tip=byStatus?'Lineage: '+L.map(l=>lvVal(r,l)).join(' › '):'Status';
   const vsel=r.__vers?`<select class="vsel" data-vsel="${escapeHtml(r.__k)}" title="Version">${r.__vers.map(v=>`<option value="${escapeHtml(rid(v))}"${rid(v)===rid(r)?' selected':''}>${escapeHtml(verLabel(v))}</option>`).join('')}</select>`:'';
-  return `<article class="dashboard-card" data-id="${id}" ${isAuthoring?'draggable="true"':''} style="grid-column:span ${spanFor(cs,cnt)}"><a class="preview" draggable="false" title="${escapeHtml(r.Description||'')}" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(title)}">${img?`<img draggable="false" src="${img}" alt="${escapeHtml(title)} preview" />`:`<span class="image-empty">${isAuthoring?'<span>No image yet. Click Edit to add one.</span>':'<span>No preview</span>'}</span>`}</a><div class="card-body"><div class="card-title">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" draggable="false" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button><select data-span="${escapeHtml(key)}" title="Card width">${spanOpts(cs.span)}</select>`:''}</div>`:''}</article>`;
+  return `<article class="dashboard-card" data-id="${id}" ${isAuthoring?'draggable="true"':''}>${img?`<button type="button" class="preview zoomable" draggable="false" data-zoom="${escapeHtml(key)}" data-nav="${escapeHtml(nav)}" data-title="${escapeHtml(title)}" title="Click to enlarge" aria-label="Enlarge the preview of ${escapeHtml(title)}"><img draggable="false" src="${escapeHtml(img)}" alt="${escapeHtml(title)} preview" /></button>`:isAuthoring?`<button type="button" class="preview add-img" draggable="false" data-image="${escapeHtml(key)}" title="Add an image" aria-label="Add an image for ${escapeHtml(title)}"><span class="image-empty"><span class="plus">＋</span><span>Add image</span></span></button>`:`<div class="preview"><span class="image-empty"><span>No preview</span></span></div>`}<div class="card-body"><div class="card-title">${escapeHtml(title)}</div><div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" draggable="false" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button>`:''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -469,6 +470,21 @@ async function compressImage(file){
   const ctx=canvas.getContext('2d');ctx.drawImage(img,sx,sy,sw,sh,0,0,640,360);return canvas.toDataURL('image/jpeg',0.78);
 }
 async function removeImage(link){delete state.images[link];try{await saveImages();render();}catch(e){alert('Could not save image settings: '+e.message);}}
+/* enlarged card image, shown over the hub. Authors can also replace or remove the image from here */
+function closeZoom(){const z=$('zoomBox');if(z)z.remove();}
+function zoomImage(key,nav,title){
+  const src=state.images[key];if(!src)return;closeZoom();
+  const o=document.createElement('div');o.id='zoomBox';o.className='zoom';
+  o.innerHTML=`<div class="zoom-in" role="dialog" aria-modal="true" aria-label="Image preview"><div class="zoom-img"><img src="${escapeHtml(src)}" alt="${escapeHtml(title||'')} preview"></div>`
+    +`<div class="zoom-bar"><b title="${escapeHtml(title||'')}">${escapeHtml(title||'')}</b><span class="zoom-acts">`
+    +(isAuthoring?'<button class="secondary" data-zr>Replace image</button><button class="secondary" data-zd>Remove image</button>':'')
+    +`<a class="open-link" href="${escapeHtml(safeLink(nav))}" target="_blank" rel="noopener noreferrer">Open dashboard \u2197</a><button class="secondary zoom-x" data-zc title="Close" aria-label="Close">\u2715</button></span></div></div>`;
+  o.addEventListener('click',e=>{if(e.target===o||e.target.classList.contains('zoom-img'))closeZoom();});
+  o.querySelector('[data-zc]').onclick=closeZoom;
+  if(isAuthoring){o.querySelector('[data-zr]').onclick=()=>{closeZoom();chooseImage(key);};o.querySelector('[data-zd]').onclick=()=>{closeZoom();removeImage(key);};}
+  document.body.appendChild(o);o.querySelector('[data-zc]').focus();
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
 $('editTitleBtn').addEventListener('click',editTitle);
 $('addDashBtn').addEventListener('click',()=>addDashboard());
 $('editDescBtn').addEventListener('click',editDesc);
@@ -540,7 +556,7 @@ async function importCsv(text){
    Not saved: the license, this hub's own ID (hub.iid) and links to other hubs, so a package can start a hub anywhere.
    Everything is validated on load, so a crafted file cannot inject script or styles. */
 const PKG_VERSION=2,ROW_FIELDS=['Dashboard Name','Dashboard Link','Status','Description','Version','Users','UserGroups'].concat(LV_FIELDS);
-const IMG_RE=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/,HEX_RE=/^#[0-9a-f]{6}$/i,SPANS=['1','2','3','4','full'],IMG_MAX=3*1024*1024;
+const IMG_RE=/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+=*$/,HEX_RE=/^#[0-9a-f]{6}$/i,SPANS=['1','2','3','4','full'],IMG_MAX=3*1024*1024;
 const clip=(v,n)=>String(v==null?'':v).slice(0,n||300);
 const num=v=>{if(v===null||v===''||v===undefined)return null;const n=Number(v);return isFinite(n)?Math.max(0,Math.min(4000,Math.round(n))):null;};
 function pickNums(src,def,keys){src=src&&typeof src==='object'?src:{};const r={};keys.forEach(k=>{r[k]=src[k]===undefined?def[k]:num(src[k]);});return r;}
@@ -548,8 +564,8 @@ function cleanTheme(t,warn){
   t=t&&typeof t==='object'?t:{};warn=warn||(()=>{});const D=DEFAULT_THEME,o=JSON.parse(JSON.stringify(D));
   o.title=Object.assign(o.title,{text:clip((t.title||{}).text,200).trim()||D.title.text},pickNums(t.title,D.title,['w','h']));
   o.desc=Object.assign(o.desc,{text:clip((t.desc||{}).text,500).trim()},pickNums(t.desc,D.desc,['w','h']));
-  const ls=String((t.logo||{}).src||''),okLogo=ls.length<=IMG_MAX&&IMG_RE.test(ls);
-  o.logo=Object.assign(o.logo,pickNums(t.logo,D.logo,['w','h']),{src:okLogo?ls:''});if(ls&&!okLogo)warn('The logo was not a valid PNG, JPEG or WebP image, so it was left out.');
+  const ls=String((t.logo||{}).src||'').replace(/\s+/g,''),okLogo=ls.length<=IMG_MAX&&IMG_RE.test(ls);
+  o.logo=Object.assign(o.logo,pickNums(t.logo,D.logo,['w','h']),{src:okLogo?ls:''});if(ls&&!okLogo)warn('The logo was not a valid PNG, JPEG, WebP or GIF image under 3 MB, so it was left out.');
   o.header=Object.assign(o.header,pickNums(t.header,D.header,['radius','height','padding','outer']));
   o.summary=Object.assign(o.summary,pickNums(t.summary,D.summary,['radius','height','padding','outer']));
   o.tile=Object.assign(o.tile,pickNums(t.tile,D.tile,['w','h']));
@@ -577,7 +593,7 @@ function cleanRows(rows,warn){
 }
 function cleanImages(imgs,links,warn){
   const o={};let bad=0;
-  Object.entries(imgs&&typeof imgs==='object'?imgs:{}).forEach(([k,v])=>{if(!links.has(k))return;const s=String(v||'');if(s.length<=IMG_MAX&&IMG_RE.test(s))o[k]=s;else bad++;});
+  Object.entries(imgs&&typeof imgs==='object'?imgs:{}).forEach(([k,v])=>{if(!links.has(k))return;const s=String(v||'').replace(/\s+/g,'');if(s.length<=IMG_MAX&&IMG_RE.test(s))o[k]=s;else bad++;});
   if(bad&&warn)warn(bad+' card image'+(bad===1?' was':'s were')+' not a valid PNG, JPEG or WebP image and left out.');
   return o;
 }
@@ -585,7 +601,7 @@ function cleanCards(cards,links){const o={};Object.entries(cards&&typeof cards==
 function buildPackage(opt){
   opt=opt||{};
   const rows=cleanRows(state.manual).map(r=>{if(!opt.access){delete r.Users;delete r.UserGroups;}return r;}),links=new Set(rows.map(r=>r['Dashboard Link']));
-  const theme=cleanTheme(state.theme);if(!opt.images)theme.logo.src='';if(!opt.access)theme.access={on:false};
+  const theme=cleanTheme(state.theme);if(!opt.access)theme.access={on:false};
   return {hub:'navigation-hub',kind:'package',version:PKG_VERSION,exportedAt:new Date().toISOString(),
     source:{title:state.theme.title.text||'Navigation Hub',workbook:wbName()},
     theme,rows,images:opt.images?cleanImages(state.images,links):{},cards:cleanCards(state.cardStyles,links),view:{mode:state.listMode?'list':'cards'}};
@@ -616,7 +632,7 @@ async function restorePackage(text){
   state.manual=rows;state.images=images;state.cardStyles=cards;state.theme=mergeTheme(theme);state.listMode=mode==='list';state.link=null;
   state.sel={};state.vsel={};state.search={};state.lastTab=null;state.activeSector='';state.status='All';
   applyTheme();applyLicense();await loadAccess();updateAccessUi();refresh();regWrite();
-  alert('Hub package loaded: '+dashCount()+' dashboards, '+Object.keys(images).length+' card images, '+preset().name+' theme, '+hubFont().name+' font.'+(W.length?'\n\n'+W.join('\n'):''));
+  alert('Hub package loaded: '+dashCount()+' dashboards, '+Object.keys(images).length+' card images, '+(theme.logo.src?'the logo, ':'')+preset().name+' theme, '+hubFont().name+' font.'+(W.length?'\n\n'+W.join('\n'):''));
 }
 /* ---- Export / Import: one dialog for the CSV dashboard list and the hub package ----
    Free: export CSV. Pro: export CSV or package, import CSV (adds/updates) or package (replaces the hub). */
@@ -628,7 +644,7 @@ async function transferDialog(focus){
     const info={pro,version:PKG_VERSION,focus:focus==='import'?'import':'export',count:allRows().length,levels:levels().length,lvNames:levels().map(l=>lvName(l.slot)),
       current:{title:state.theme.title.text||'Navigation Hub',dashboards:dashCount(),rows:state.manual.length},
       themes:THEMES.map(t=>({id:t.id,name:t.name})),fonts:FONTS.map(f=>({id:f.id,name:f.name}))};
-    if(pro)Object.assign(info.current,{images:Object.keys(state.images).length+(state.theme.logo&&state.theme.logo.src?1:0),
+    if(pro)Object.assign(info.current,{images:Object.keys(state.images).length,logo:!!(state.theme.logo&&state.theme.logo.src),
       access:state.manual.filter(r=>r.Users||r.UserGroups).length,theme:preset().name,font:hubFont().name,dark:!!state.theme.dark,
       levels:levels().length,view:state.listMode?'list':'cards',bytes:{all:size({images:true,access:true}),noImages:size({images:false,access:true})}});
     const res=await tableau.extensions.ui.displayDialogAsync(new URL('csv.html',location.href).href,JSON.stringify(info),opts);
@@ -654,8 +670,6 @@ function gridStyle(count,u){
   const c=Math.max(1,Math.min(n,count||1)),cw=(innerW(u)-(c-1)*L_GAP)/c;
   return 'grid-template-columns:repeat('+c+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
 }
-function spanFor(cs,cnt){if(!isPro()||NARROW)return 1;const n=fitMode()?Math.max(1,Math.min(colsNow(),cnt||1)):colsNow(),s=cs.span;return s==='full'?n:Math.min(Number(s)||1,n);}
-function spanOpts(cur){return [['','Default width'],['1','1 col'],['2','2 cols'],['3','3 cols'],['4','4 cols'],['full','Full row']].map(o=>'<option value="'+o[0]+'"'+((cur||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('');}
 state.sort={k:'n',d:1};state.sel={};state.vsel={};state.allowed=null;state.accessErr='';state.accessPreview=false;
 function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
