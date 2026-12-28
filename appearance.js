@@ -10,12 +10,19 @@ const ICON={
   section:'<rect x="3" y="3" width="42" height="26" rx="3" opacity=".3"/><rect x="8" y="9" width="14" height="14" rx="2"/><rect x="26" y="9" width="14" height="14" rx="2"/>',
   status:'<circle cx="9" cy="9" r="3.4"/><rect x="16" y="6.5" width="28" height="5" rx="2"/><circle cx="9" cy="23" r="3.4" opacity=".5"/><rect x="16" y="20.5" width="28" height="5" rx="2" opacity=".5"/>',
   cards:'<rect x="3" y="3" width="19" height="12" rx="2"/><rect x="26" y="3" width="19" height="12" rx="2"/><rect x="3" y="18" width="19" height="12" rx="2"/><rect x="26" y="18" width="19" height="12" rx="2"/>',
+  manual:'<rect x="3" y="5" width="30" height="5" rx="2"/><rect x="3" y="13.5" width="42" height="5" rx="2"/><rect x="3" y="22" width="22" height="5" rx="2"/>',
+  name:'<text x="4" y="22" font-size="15" font-weight="700" font-family="Segoe UI,Arial">A</text><text x="17" y="22" font-size="11" font-family="Segoe UI,Arial">\u2192</text><text x="31" y="22" font-size="15" font-weight="700" font-family="Segoe UI,Arial">Z</text>',
+  count:'<rect x="4" y="20" width="8" height="8" rx="1.5"/><rect x="16" y="14" width="8" height="14" rx="1.5"/><rect x="28" y="8" width="8" height="20" rx="1.5"/><rect x="40" y="3" width="5" height="25" rx="1.5" opacity=".4"/>',
+  asc:'<path d="M24 5l9 10h-6v12h-6V15h-6z"/>',
+  desc:'<path d="M24 27l9-10h-6V5h-6v12h-6z"/>',
   list:'<rect x="3" y="4" width="42" height="5" rx="2"/><rect x="3" y="13.5" width="42" height="5" rx="2"/><rect x="3" y="23" width="42" height="5" rx="2"/>'
 };
 const GROUPS=[
   {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Groups in rows'],['board','Board','Groups as columns']]},
   {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Cards never resize'],['fit','Fit container','Cards fill the space']]},
   {k:'groupBy',title:'Group by',opts:[['section','Group','Hierarchy groups'],['status','Status','One area per status']]},
+  {k:'sortBy',title:'Sort by',opts:[['manual','As added','Order dashboards were added'],['name','Alphabetical','By name'],['count','Number of dashboards','By how many dashboards each holds']]},
+  {k:'sortDir',title:'Sort order',opts:[['asc','Ascending','A to Z, fewest first'],['desc','Descending','Z to A, most first']],dep:'sortBy'},
   {k:'view',title:'View',opts:[['cards','Cards','Visual cards'],['list','List','Compact table']],pro:['list']}
 ];
 tableau.extensions.initializeDialogAsync().then(op=>{
@@ -39,7 +46,8 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
     GROUPS.forEach(g=>{
-      h+=`<div class="card"><h3>${g.title}</h3><div class="opts">`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
+      if(g.dep&&A[g.dep]==='manual')return;
+      h+=`<div class="card"><h3>${g.title}</h3><div class="opts"${g.opts.length===3?' style="grid-template-columns:repeat(3,1fr)"':''}>`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
         return `<button class="opt${A[g.k]===o[0]?' on':''}" data-k="${g.k}" data-v="${o[0]}" ${lk?'disabled':''}><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>${lk?PRO:''}</button>`;}).join('')+'</div></div>';
     });
     $('body').innerHTML=h;$('body').scrollTop=y;

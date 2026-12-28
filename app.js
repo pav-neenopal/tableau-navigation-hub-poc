@@ -354,37 +354,37 @@ const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L)
 function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
 function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span></div><div class="ctr-body">${inner}</div></section>`;}
 const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
-function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${rows.map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
+function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${sortRows(rows).map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
 /* one level of the hierarchy: tab levels become a button row, group levels become nested containers */
 function lvHtml(rows,i,anc,path,dg,L,lastG,u){
   if(i>=L.length)return leafHtml(rows,u);
   const lv=L[i];
   if(lv.type==='tab'){
     if(i===0)return lvHtml(rows,1,[state.activeSector],[[lv.slot,state.activeSector]],dg,L,lastG,u);   /* root tabs live in the top tab bar */
-    const vals=[...new Set(rows.map(r=>lvVal(r,lv)))],key=anc.join('\u0001')+'|'+i;
+    const vals=sortVals([...new Set(rows.map(r=>lvVal(r,lv)))],rows,r=>lvVal(r,lv)),key=anc.join('\u0001')+'|'+i;
     let sel=state.sel[key];if(!vals.includes(sel))sel=state.sel[key]=vals[0];
     return tabBar(key,vals,sel)+lvHtml(rows.filter(r=>lvVal(r,lv)===sel),i+1,anc.concat(sel),path.concat([[lv.slot,sel]]),dg,L,lastG,u);
   }
   const m=new Map();rows.forEach(r=>{const v=lvVal(r,lv);if(!m.has(v))m.set(v,[]);m.get(v).push(r);});
   const board=arrange()==='board'&&i===lastG,side=dg>0&&!board,u2=u+(dg>0?36:0)+(side?156:0);
-  return groupsWrap(board,[...m].map(([v,rs])=>{const p=path.concat([[lv.slot,v]]);return ctrHtml(v,rs.length,p,dg,side,lvHtml(rs,i+1,anc.concat(v),p,dg+1,L,lastG,u2));}).join(''));
+  return groupsWrap(board,sortVals([...m.keys()],rows,r=>lvVal(r,lv)).map(v=>[v,m.get(v)]).map(([v,rs])=>{const p=path.concat([[lv.slot,v]]);return ctrHtml(v,rs.length,p,dg,side,lvHtml(rs,i+1,anc.concat(v),p,dg+1,L,lastG,u2));}).join(''));
 }
 /* grouped by status: containers are statuses, extra tab levels stay as button rows, group levels become the lineage tag on each card */
 function statusHtml(rows,L){
   let rs=rows,bars='',anc=L[0].type==='tab'?[state.activeSector]:[];
   L.forEach((lv,i)=>{if(lv.type!=='tab'||i===0)return;
-    const vals=[...new Set(rs.map(r=>lvVal(r,lv)))],key='s'+anc.join('\u0001')+'|'+i;
+    const vals=sortVals([...new Set(rs.map(r=>lvVal(r,lv)))],rs,r=>lvVal(r,lv)),key='s'+anc.join('\u0001')+'|'+i;
     let sel=state.sel[key];if(!vals.includes(sel))sel=state.sel[key]=vals[0];
     bars+=tabBar(key,vals,sel);rs=rs.filter(r=>lvVal(r,lv)===sel);anc=anc.concat(sel);});
   const m=new Map();rs.forEach(r=>{if(!m.has(r.Status))m.set(r.Status,[]);m.get(r.Status).push(r);});
-  return bars+groupsWrap(arrange()==='board',[...m].map(([s,x])=>ctrHtml(s,x.length,[['status',s]],0,false,leafHtml(x,0))).join(''));
+  return bars+groupsWrap(arrange()==='board',sortVals([...m.keys()],rs,r=>r.Status).map(v=>[v,m.get(v)]).map(([s,x])=>ctrHtml(s,x.length,[['status',s]],0,false,leafHtml(x,0))).join(''));
 }
 function render(){
   const L=levels(),byStatus=groupKey()==='Status',root=L[0],content=$('dashboardContent');
   if(accessActive()&&!state.allowed){$('sectorTabs').hidden=true;$('sectorTabs').innerHTML='';$('summaryBox').hidden=true;$('statusFilter').innerHTML='';content.innerHTML='<div class="empty-state">'+(isAuthoring?'Access preview: ':'Access control is on, but ')+escapeHtml(state.accessErr||'it is not ready yet.')+(isAuthoring?'':' Please contact the workbook author.')+'</div>';return;}
   const rootTab=root.type==='tab'&&!state.listMode,lastG=L.map(l=>l.type).lastIndexOf('group');
   NARROW=arrange()==='board'&&(byStatus||lastG>=0);
-  const sectors=rootTab?[...new Set(state.rows.map(r=>lvVal(r,root)))]:[];
+  const sectors=rootTab?sortVals([...new Set(state.rows.map(r=>lvVal(r,root)))],state.rows,r=>lvVal(r,root)):[];
   state.sectors=sectors;
   if(rootTab){if(!sectors.includes(state.activeSector))state.activeSector=sectors[0]||'';}else state.activeSector='';
   if(state.lastTab!==searchKey()){state.lastTab=searchKey();$('nameSearch').value=state.search[searchKey()]||'';}
@@ -573,7 +573,7 @@ function cleanTheme(t,warn){
   const P=THEMES.find(x=>x.id===t.preset);o.preset=P?P.id:'slate';if(t.preset&&!P)warn('The colour theme in the package is not available any more, so Executive Slate is used.');
   const F=FONTS.find(x=>x.id===t.font);o.font=F?F.id:'modern';if(t.font&&!F)warn('The font in the package is not available any more, so Modern Sans is used.');
   o.dark=!!t.dark;
-  const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group'};
+  const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group',sort:{by:['name','count'].includes((ly.sort||{}).by)?ly.sort.by:'manual',dir:(ly.sort||{}).dir==='desc'?'desc':'asc'}};
   const h=t.hier;if(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&[0,1,2,3].includes(l.slot)&&(l.type==='tab'||l.type==='group'))&&new Set(h.map(l=>l.slot)).size===h.length)o.hier=h.map(l=>({slot:l.slot,type:l.type}));
   o.lvNames={};{const ln=t.lvNames&&typeof t.lvNames==='object'?t.lvNames:{};[0,1,2,3].forEach(s=>{const v=cleanName(ln[s]);if(v)o.lvNames[s]=v;});}
   o.access={on:!!(t.access&&t.access.on)};
@@ -662,6 +662,16 @@ const fitMode=()=>((state.theme.layout||{}).fit==='fit');   /* fixed = card size
 function innerW(u){return Math.max(240,($('dashboardContent').clientWidth||900)-CONT_PAD-(u||0));}
 const arrange=()=>((state.theme.layout||{}).arrange==='board')?'board':'stacked';   /* stacked = groups in rows, board = groups in columns */
 const groupKey=()=>((state.theme.layout||{}).groupBy==='status')?'Status':'Dashboard Category';
+/* ---- sort: tabs, groups and status areas by name or by number of dashboards; dashboards by name ---- */
+const sortCfg=()=>{const s=(state.theme.layout||{}).sort||{};return{by:['name','count'].includes(s.by)?s.by:'manual',dir:s.dir==='desc'?'desc':'asc'};};
+const byName=(a,b)=>String(a).localeCompare(String(b),undefined,{sensitivity:'base',numeric:true});
+function sortVals(vals,rows,valFn){
+  const c=sortCfg();if(c.by==='manual')return vals;
+  const m=c.dir==='desc'?-1:1,n=new Map();
+  if(c.by==='count')rows.forEach(r=>{const v=valFn(r);n.set(v,(n.get(v)||0)+1);});
+  return vals.slice().sort((a,b)=>c.by==='count'?(((n.get(a)||0)-(n.get(b)||0))*m||byName(a,b)):byName(a,b)*m);   /* equal counts fall back to A to Z */
+}
+function sortRows(rows){const c=sortCfg();if(c.by==='manual')return rows;const m=c.dir==='desc'?-1:1;return rows.slice().sort((a,b)=>byName(a['Dashboard Name'],b['Dashboard Name'])*m);}
 function colsNow(u){const w=innerW(u);return fitMode()?Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP))):Math.max(1,Math.floor((w+L_GAP)/(L_FIXED+L_GAP)));}
 function gridStyle(count,u){
   if(NARROW){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
@@ -730,10 +740,10 @@ async function editAppearance(){
   const payload={size:{width:620,height:760},pro,free:FREE_PRESETS,
     themes:THEMES.map(x=>({id:x.id,name:x.name,tag:x.tag,light:x.light,dark:x.dark})),
     fonts:FONTS.map(f=>({id:f.id,name:f.name,tag:f.tag,stack:f.stack})),
-    canWin:canWin(),A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id,popWin:popWin()}};
+    canWin:canWin(),A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id,popWin:popWin(),sortBy:sortCfg().by,sortDir:sortCfg().dir}};
   let pw=popWin();
   const apply=A=>{
-    state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group'});
+    state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group',sort:{by:['name','count'].includes(A.sortBy)?A.sortBy:'manual',dir:A.sortDir==='desc'?'desc':'asc'}});
     if(themeList().some(x=>x.id===A.theme))state.theme.preset=A.theme;   /* Free can only pick the first FREE_PRESETS */
     if(fontList().some(f=>f.id===A.font))state.theme.font=A.font;
     if(pro){state.listMode=A.view==='list';state.theme.dark=!!A.dark;}
