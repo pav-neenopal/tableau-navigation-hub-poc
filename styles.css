@@ -194,3 +194,11 @@ button.preview.add-img:hover .image-empty{color:var(--accent,#344f73)}
 .zoom-bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--card-ink,#27364b)}
 .zoom-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.zoom-acts button{padding:6px 10px;font-size:12px}
 .zoom-x{min-width:32px}
+
+/* ---- description on the card: a contained block between the title and the status row ---- */
+.card-desc{position:relative;background:var(--card-desc-bg,#f5f7fa);border:1px solid var(--card-line,#e6eaf0);border-left:3px solid var(--accent,#344f73);border-radius:8px;padding:8px 10px;cursor:pointer}
+.card-desc p{margin:0;font-size:12px;line-height:1.5;color:var(--ink-soft,#566072);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.card-desc.open p{display:block;-webkit-line-clamp:unset;overflow:visible}
+.card-desc:hover{border-color:var(--accent,#344f73)}.card-desc:focus-visible{outline:2px solid var(--accent,#344f73);outline-offset:2px}
+body.dark .card-desc{background:var(--dk-s2,#27364b);border-color:var(--dk-line,#34445a)}
+body.dark .card-desc p{color:#c3cddb}
