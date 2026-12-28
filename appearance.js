@@ -25,7 +25,7 @@ const GROUPS=[
   {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Groups in rows'],['board','Board','Groups as columns']]},
   {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Cards never resize'],['fit','Fit container','Cards fill the space']]},
   {k:'groupBy',title:'Group by',opts:[['section','Group','Hierarchy groups'],['status','Status','One area per status']]},
-  {k:'sort',title:'Sort by',cols:5,opts:[['manual','As added','Order added'],['name-asc','A to Z','By name'],['name-desc','Z to A','By name'],['count-asc','Fewest first','By dashboards'],['count-desc','Most first','By dashboards']]},
+  {k:'sort',title:'Sort by',cols:3,opts:[['manual','As added','Order dashboards were added'],['name','Alphabetical','Tabs, groups and dashboards by name'],['count','Number of dashboards','Tabs and groups by how many dashboards they hold']]},
   {k:'view',title:'View',opts:[['cards','Cards','Visual cards'],['list','List','Compact table']],pro:['list']}
 ];
 tableau.extensions.initializeDialogAsync().then(op=>{
@@ -49,6 +49,13 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
     GROUPS.forEach(g=>{
+      if(g.k==='sort'){
+        const dir=A.sortDir==='desc'?'desc':'asc',curS=(A.sortBy==='name'||A.sortBy==='count')?A.sortBy:'manual';
+        h+=`<div class="card"><h3>${g.title}</h3><div class="opts" style="grid-template-columns:repeat(3,1fr)">`+g.opts.map(o=>{
+          const on=curS===o[0],two=o[0]!=='manual';
+          return `<div class="opt sopt${on?' on':''}" role="button" tabindex="0" data-k="sort" data-v="${o[0]}" aria-pressed="${on}"><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>`
+            +(two?`<span class="dir" role="group" aria-label="${o[1]} order"><button type="button" class="dbtn${on&&dir==='asc'?' sel':''}" data-sd="${o[0]}:asc" title="${o[0]==='name'?'A to Z':'Fewest first'}">Asc</button><button type="button" class="dbtn${on&&dir==='desc'?' sel':''}" data-sd="${o[0]}:desc" title="${o[0]==='name'?'Z to A':'Most first'}">Desc</button></span>`:'')
+            +`</div>`;}).join('')+'</div></div>';return;}
       h+=`<div class="card"><h3>${g.title}</h3><div class="opts${g.cols===5?' c5':''}"${g.cols?' style="grid-template-columns:repeat('+g.cols+',1fr)"':''}>`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
         const cur=g.k==='sort'?(A.sortBy==='name'||A.sortBy==='count'?A.sortBy+'-'+(A.sortDir==='desc'?'desc':'asc'):'manual'):A[g.k];
         return `<button class="opt${cur===o[0]?' on':''}" data-k="${g.k}" data-v="${o[0]}" ${lk?'disabled':''}><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>${lk?PRO:''}</button>`;}).join('')+'</div></div>';
@@ -56,8 +63,11 @@ tableau.extensions.initializeDialogAsync().then(op=>{
     $('body').innerHTML=h;$('body').scrollTop=y;
     $('body').querySelectorAll('.th').forEach(b=>b.onclick=()=>{A.theme=b.dataset.th;draw();live();});
     $('body').querySelectorAll('.fo').forEach(b=>b.onclick=()=>{A.font=b.dataset.fo;draw();live();});
-    $('body').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
-      if(b.dataset.k==='sort'){const v=b.dataset.v,p=v.split('-');A.sortBy=p[0];A.sortDir=p[1]||'asc';}else A[b.dataset.k]=b.dataset.v;draw();live();});
+    $('body').querySelectorAll('.opt:not(.sopt)').forEach(b=>b.onclick=()=>{A[b.dataset.k]=b.dataset.v;draw();live();});
+    $('body').querySelectorAll('.sopt').forEach(c=>{
+      const pick=()=>{const v=c.dataset.v;if(v==='manual'){A.sortBy='manual';A.sortDir='asc';}else{if(A.sortBy!==v)A.sortDir='asc';A.sortBy=v;}draw();live();};   /* choosing a card starts at Asc */
+      c.onclick=pick;c.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault();pick();}};});
+    $('body').querySelectorAll('.dbtn').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=b.dataset.sd.split(':');A.sortBy=p[0];A.sortDir=p[1];draw();live();});
     if($('dm'))$('dm').onclick=()=>{A.dark=!A.dark;draw();live();};
     if($('pw'))$('pw').onclick=()=>{A.popWin=!A.popWin;draw();};
   }

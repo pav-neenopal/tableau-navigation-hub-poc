@@ -39,6 +39,11 @@ html,body{height:100%;overflow:hidden}.wrap{height:100vh;min-height:0}.body,.tre
 @media (max-height:560px){.head{padding-top:8px!important;padding-bottom:8px!important}.foot{padding-top:8px!important;padding-bottom:8px!important}}
 .opts.c5 .opt{padding:8px 8px 9px;align-items:center;text-align:center}.opts.c5 .opt svg{width:40px;height:28px}.opts.c5 .opt b{font-size:12px}.opts.c5 .opt span.s{font-size:10.5px;line-height:1.25}
 .opts.c5{gap:8px}
+.sopt{cursor:pointer}.sopt:focus-visible{outline:2px solid #2f6fed;outline-offset:2px}
+.dir{display:inline-flex;margin-top:8px;border:1px solid #cfd6e0;border-radius:7px;overflow:hidden;background:#fff}
+.dbtn{border:0;background:#fff;color:#586274;font:inherit;font-size:11.5px;font-weight:650;padding:4px 12px;cursor:pointer}.dbtn+.dbtn{border-left:1px solid #cfd6e0}
+.dbtn:hover{background:#f1f4f8}.dbtn.sel{background:#2f6fed;color:#fff}
+.sopt:not(.on) .dbtn.sel{background:#fff;color:#586274}
 </style></head><body><div class="wrap">
 <div class="head"><h2>Appearance</h2><p>Pick a colour theme, a font and a layout. Changes show in the hub straight away. Cancel puts everything back.</p></div>
 <div class="body" id="body"></div>
