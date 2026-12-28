@@ -180,10 +180,11 @@ async function editLogoSize(){
   if(await dlg({heading:'Logo size',groups:[{key:'logo',label:'Logo container',numsOnly:true,nums:WH,values:state.theme.logo}]},r=>{state.theme.logo=Object.assign({},state.theme.logo,r.logo);},redraw))persist();
 }
 async function editStatusColors(){
-  const all=[...new Set(state.rows.map(r=>r.Status))];
-  const groups=[{key:'__all',label:'All statuses / Total',colorOnly:true,fallback:defaultAccent('__all'),values:{color:state.theme.statusColors['__all']}}]
-    .concat(all.map(s=>({key:skey(s),label:s,colorOnly:true,fallback:defaultAccent(s),values:{color:state.theme.statusColors[skey(s)]}})));
-  if(await dlg({heading:'Status colors',groups},r=>{const sc={};Object.keys(r).forEach(k=>{if(r[k].color)sc[k]=r[k].color;});state.theme.statusColors=sc;},redraw))persist();
+  const all=[...new Set(allRows().map(r=>r.Status))],sc=state.theme.statusColors||{};
+  const statuses=[{key:'__all',label:'All statuses / Total'}].concat(all.map(s=>({key:skey(s),label:s})))
+    .map(x=>({key:x.key,label:x.label,color:/^#[0-9a-f]{6}$/i.test(sc[x.key]||'')?sc[x.key]:'',fallback:defaultAccent(x.key==='__all'?'__all':x.label)}));
+  const mutate=r=>{if(!r||typeof r!=='object')return;const o={};Object.keys(r).forEach(k=>{const c=r[k]&&r[k].color;if(/^#[0-9a-f]{6}$/i.test(c||''))o[k]=c.toLowerCase();});state.theme.statusColors=o;};
+  if(await dlg({size:{width:720,height:640},statuses},mutate,redraw,'colors.html'))persist();
 }
 async function editSummary(){
   if(!isPro())return;

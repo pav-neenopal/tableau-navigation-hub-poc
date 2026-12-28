@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><title>Status colours</title>
+<script src="tableau.extensions.1.latest.js"></script>
+<style>
+*{box-sizing:border-box}html,body{height:100%;overflow:hidden}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1f2937;background:#f4f6f9}
+.wrap{display:flex;flex-direction:column;height:100vh;min-height:0}
+.head{flex:none;padding:14px 20px 12px;background:#fff;border-bottom:1px solid #e3e7ed}
+.head h2{margin:0;font-size:16px;font-weight:650}.head p{margin:3px 0 0;color:#6b7686;font-size:12px}
+.main{flex:1;min-height:0;display:flex}
+.list{flex:none;width:236px;background:#fff;border-right:1px solid #e3e7ed;overflow:auto;padding:8px}
+.row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;border-radius:8px;padding:8px 10px;font:inherit;color:#344054;cursor:pointer;text-align:left}
+.row:hover{background:#f1f4f8}.row.on{background:#eef3ff;box-shadow:inset 0 0 0 1.5px #2f6fed}
+.row .sw{flex:none;width:18px;height:18px;border-radius:5px;border:1px solid #0000001f}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.row .hx{flex:none;font:11px Consolas,monospace;color:#8a94a3}
+.row .def{flex:none;font-size:10px;font-weight:700;color:#8a94a3;background:#eef1f5;border-radius:4px;padding:1px 5px}
+.pane{flex:1;min-width:0;overflow:auto;padding:16px 20px}
+.sec{margin-bottom:18px}
+.sec h3{margin:0 0 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b7686;font-weight:700}
+.cur{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.big{width:44px;height:44px;border-radius:9px;border:1px solid #0000001f;flex:none}
+.hexbox{display:flex;align-items:center;border:1px solid #d0d5dd;border-radius:7px;background:#fff;overflow:hidden}
+.hexbox span{padding:0 4px 0 10px;color:#8a94a3;font:13px Consolas,monospace}
+.hexbox input{width:84px;border:0;outline:0;padding:8px 10px 8px 0;font:13px Consolas,monospace;text-transform:uppercase;background:transparent}
+.hexbox:focus-within{border-color:#2f6fed;box-shadow:0 0 0 3px #2f6fed22}
+.hexbox.bad{border-color:#d92d20;box-shadow:0 0 0 3px #d92d2022}
+.pick{position:relative;width:38px;height:34px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.pick svg{width:18px;height:18px;fill:#586274;pointer-events:none}
+.btn{padding:7px 12px;border-radius:7px;border:1px solid #d0d5dd;background:#fff;cursor:pointer;font:inherit;font-weight:600;color:#344054}
+.btn:hover{background:#f8fafc}.btn:disabled{opacity:.45;cursor:not-allowed}
+.err{color:#b42318;font-size:12px;min-height:16px;margin-top:6px}
+.pal{margin-bottom:12px}.pal b{display:block;font-size:12px;color:#3b4656;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.chip{aspect-ratio:1;border-radius:6px;border:1px solid #0000001a;cursor:pointer;padding:0;position:relative}
+.chip:hover{transform:scale(1.08)}.chip.on::after{content:"";position:absolute;inset:-4px;border-radius:9px;border:2px solid #2f6fed}
+.chip:focus-visible{outline:2px solid #2f6fed;outline-offset:2px}
+.prev{background:#fff;border:1px solid #e3e7ed;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.pv-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pv-l{width:96px;color:#6b7686;font-size:12px}
+.tag{font-size:10px;font-weight:750;border-radius:999px;padding:4px 10px}
+.fchip{font-size:12px;border-radius:999px;padding:5px 12px;border:1.5px solid}
+.tile{border:1px solid #e2e7ed;border-radius:9px;padding:8px 12px;min-width:150px}.tile .t{font-size:11px;font-weight:700;color:#6b7280}.tile .n{font-size:17px;font-weight:700;color:#27364b}
+.warn{font-size:12px;color:#8a5a00;background:#fff8e6;border:1px solid #f2d98a;border-radius:7px;padding:6px 10px}
+.foot{flex:none;display:flex;align-items:center;gap:8px;padding:12px 20px;background:#fff;border-top:1px solid #e3e7ed}
+.foot .sp{flex:1}
+.foot .primary{background:#27364b;color:#fff;border-color:#27364b}.foot .primary:hover{background:#1f2c3e}
+@media (max-width:560px){.main{flex-direction:column}.list{width:auto;max-height:170px;border-right:0;border-bottom:1px solid #e3e7ed}.grid{grid-template-columns:repeat(5,1fr)}}
+@media (max-height:560px){.head,.foot{padding-top:8px;padding-bottom:8px}}
+</style></head><body><div class="wrap">
+<div class="head"><h2>Status colours</h2><p>Choose a colour for each status. It is used on the status tags, the filter chips and the summary tiles.</p></div>
+<div class="main"><nav class="list" id="list" aria-label="Statuses"></nav><section class="pane" id="pane"></section></div>
+<div class="foot"><button class="btn" id="resetAll">Reset all to default</button><span class="sp"></span><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="save">Save</button></div>
+</div><script src="colors.js"></script></body></html>
