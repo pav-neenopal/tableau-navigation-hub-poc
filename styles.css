@@ -202,3 +202,12 @@ button.preview.add-img:hover .image-empty{color:var(--accent,#344f73)}
 .card-desc:hover{border-color:var(--accent,#344f73)}.card-desc:focus-visible{outline:2px solid var(--accent,#344f73);outline-offset:2px}
 body.dark .card-desc{background:var(--dk-s2,#27364b);border-color:var(--dk-line,#34445a)}
 body.dark .card-desc p{color:#c3cddb}
+
+/* ---- card layout: up to 3 cards per row; board columns in one row or 3 per row ---- */
+.card-grid{grid-auto-flow:row}
+.groups.board.row{flex-wrap:nowrap;overflow-x:auto}
+.groups.board.row>section.ctr,.groups.board.row.fixed>section.ctr,.groups.board.row.fit>section.ctr{flex:1 1 0;min-width:220px;max-width:none}
+.groups.board.wrap3{flex-wrap:wrap;overflow-x:visible}
+.groups.board.wrap3>section.ctr,.groups.board.wrap3.fixed>section.ctr,.groups.board.wrap3.fit>section.ctr{flex:0 0 calc((100% - 32px)/3);max-width:calc((100% - 32px)/3);min-width:0}
+@media(max-width:760px){.groups.board.wrap3>section.ctr{flex-basis:calc((100% - 16px)/2);max-width:calc((100% - 16px)/2)}}
+@media(max-width:480px){.groups.board.wrap3>section.ctr{flex-basis:100%;max-width:100%}}

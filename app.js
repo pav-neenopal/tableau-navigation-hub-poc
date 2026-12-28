@@ -354,7 +354,7 @@ let NARROW=false;   /* true when cards sit in a single narrow column (Board layo
 const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L).map(l=>lvVal(r,l)).join(' › ');};
 function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
 function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span></div><div class="ctr-body">${inner}</div></section>`;}
-const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board':'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
+const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board '+boardCols():'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
 function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${sortRows(rows).map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
 /* one level of the hierarchy: tab levels become a button row, group levels become nested containers */
 function lvHtml(rows,i,anc,path,dg,L,lastG,u){
@@ -575,7 +575,7 @@ function cleanTheme(t,warn){
   const P=THEMES.find(x=>x.id===t.preset);o.preset=P?P.id:'slate';if(t.preset&&!P)warn('The colour theme in the package is not available any more, so Executive Slate is used.');
   const F=FONTS.find(x=>x.id===t.font);o.font=F?F.id:'modern';if(t.font&&!F)warn('The font in the package is not available any more, so Modern Sans is used.');
   o.dark=!!t.dark;
-  const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group',sort:{by:['name','count'].includes((ly.sort||{}).by)?ly.sort.by:'manual',dir:(ly.sort||{}).dir==='desc'?'desc':'asc'}};
+  const ly=t.layout&&typeof t.layout==='object'?t.layout:{};o.layout={arrange:ly.arrange==='board'?'board':'stacked',fit:ly.fit==='fit'?'fit':'fixed',groupBy:ly.groupBy==='status'?'status':'group',boardCols:ly.boardCols==='wrap3'?'wrap3':'row',sort:{by:['name','count'].includes((ly.sort||{}).by)?ly.sort.by:'manual',dir:(ly.sort||{}).dir==='desc'?'desc':'asc'}};
   const h=t.hier;if(Array.isArray(h)&&h.length>=2&&h.length<=4&&h.every(l=>l&&[0,1,2,3].includes(l.slot)&&(l.type==='tab'||l.type==='group'))&&new Set(h.map(l=>l.slot)).size===h.length)o.hier=h.map(l=>({slot:l.slot,type:l.type}));
   o.lvNames={};{const ln=t.lvNames&&typeof t.lvNames==='object'?t.lvNames:{};[0,1,2,3].forEach(s=>{const v=cleanName(ln[s]);if(v)o.lvNames[s]=v;});}
   o.access={on:!!(t.access&&t.access.on)};
@@ -674,13 +674,14 @@ function sortVals(vals,rows,valFn){
   return vals.slice().sort((a,b)=>c.by==='count'?(((n.get(a)||0)-(n.get(b)||0))*m||byName(a,b)):byName(a,b)*m);   /* equal counts fall back to A to Z */
 }
 function sortRows(rows){const c=sortCfg();if(c.by==='manual')return rows;const m=c.dir==='desc'?-1:1;return rows.slice().sort((a,b)=>byName(a['Dashboard Name'],b['Dashboard Name'])*m);}
-function colsNow(u){const w=innerW(u);return fitMode()?Math.max(1,Math.floor((w+L_GAP)/(L_MIN+L_GAP))):Math.max(1,Math.floor((w+L_GAP)/(L_FIXED+L_GAP)));}
+const MAX_COLS=3,MIN_CARD=200;   /* at most 3 cards per row; fewer only when a card would be narrower than MIN_CARD */
+function colsNow(u){const w=innerW(u);return Math.max(1,Math.min(MAX_COLS,Math.floor((w+L_GAP)/(MIN_CARD+L_GAP))));}
+const boardCols=()=>((state.theme.layout||{}).boardCols==='wrap3')?'wrap3':'row';   /* board: all group columns in one row, or 3 per row */
 function gridStyle(count,u){
   if(NARROW){state.cols=1;return 'grid-template-columns:minmax(0,1fr);gap:12px;--ph:140px';}
   const n=colsNow(u);state.cols=n;
-  if(!fitMode())return 'grid-template-columns:repeat(auto-fill,'+L_FIXED+'px);justify-content:start;gap:'+L_GAP+'px;--ph:146px';
-  const c=Math.max(1,Math.min(n,count||1)),cw=(innerW(u)-(c-1)*L_GAP)/c;
-  return 'grid-template-columns:repeat('+c+',minmax(0,1fr));gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,220)))+'px';
+  const c=fitMode()?Math.max(1,Math.min(n,count||1)):n,cw=(innerW(u)-(c-1)*L_GAP)/c;   /* fixed: always n equal slots, so a lone card keeps a third of the width */
+  return 'grid-template-columns:repeat('+c+',minmax(0,1fr));justify-content:stretch;gap:'+L_GAP+'px;--ph:'+Math.round(Math.max(100,Math.min(cw*0.5625,240)))+'px';
 }
 state.sort={k:'n',d:1};state.sel={};state.vsel={};state.allowed=null;state.accessErr='';state.accessPreview=false;
 function searchKey(){return state.listMode?'__list':state.activeSector;}
@@ -693,7 +694,7 @@ function tableHtml(rows){
     +'</tbody></table></div>';
 }
 $('nameSearch').addEventListener('input',e=>{state.search[searchKey()]=e.target.value;render();});
-let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(colsNow()!==state.cols)render();},150);});
+let rz,lastW=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('dashboardContent').clientWidth;if(Math.abs(w-lastW)>8||colsNow()!==state.cols){lastW=w;render();}},120);});   /* card widths follow the dashboard width */
 /* ---- detect another Navigation Hub in this workbook (shared via same-browser localStorage, authoring only) ---- */
 const REG='navhub.registry';
 function regRead(){try{return JSON.parse(localStorage.getItem(REG)||'null');}catch(e){return null;}}
@@ -742,10 +743,10 @@ async function editAppearance(){
   const payload={size:{width:620,height:760},pro,free:FREE_PRESETS,
     themes:THEMES.map(x=>({id:x.id,name:x.name,tag:x.tag,light:x.light,dark:x.dark})),
     fonts:FONTS.map(f=>({id:f.id,name:f.name,tag:f.tag,stack:f.stack})),
-    canWin:canWin(),A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id,popWin:popWin(),sortBy:sortCfg().by,sortDir:sortCfg().dir}};
+    canWin:canWin(),A:{arrange:arrange(),fit:fitMode()?'fit':'fixed',groupBy:groupKey()==='Status'?'status':'section',boardCols:boardCols(),view:state.listMode?'list':'cards',dark:!!state.theme.dark,theme:preset().id,font:hubFont().id,popWin:popWin(),sortBy:sortCfg().by,sortDir:sortCfg().dir}};
   let pw=popWin();
   const apply=A=>{
-    state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group',sort:{by:['name','count'].includes(A.sortBy)?A.sortBy:'manual',dir:A.sortDir==='desc'?'desc':'asc'}});
+    state.theme.layout=Object.assign({},state.theme.layout,{arrange:A.arrange==='board'?'board':'stacked',fit:A.fit==='fit'?'fit':'fixed',groupBy:A.groupBy==='status'?'status':'group',boardCols:A.boardCols==='wrap3'?'wrap3':'row',sort:{by:['name','count'].includes(A.sortBy)?A.sortBy:'manual',dir:A.sortDir==='desc'?'desc':'asc'}});
     if(themeList().some(x=>x.id===A.theme))state.theme.preset=A.theme;   /* Free can only pick the first FREE_PRESETS */
     if(fontList().some(f=>f.id===A.font))state.theme.font=A.font;
     if(pro){state.listMode=A.view==='list';state.theme.dark=!!A.dark;}

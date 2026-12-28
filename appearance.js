@@ -6,6 +6,8 @@ const ICON={
   stacked:'<rect x="3" y="3" width="42" height="7" rx="2"/><rect x="3" y="12.5" width="42" height="7" rx="2"/><rect x="3" y="22" width="42" height="7" rx="2"/>',
   board:'<rect x="3" y="3" width="12" height="26" rx="2"/><rect x="18" y="3" width="12" height="26" rx="2"/><rect x="33" y="3" width="12" height="26" rx="2"/>',
   fixed:'<rect x="3" y="7" width="11" height="18" rx="2"/><rect x="17" y="7" width="11" height="18" rx="2"/><rect x="31" y="7" width="14" height="18" rx="2" opacity=".28"/>',
+  row:'<rect x="3" y="8" width="7" height="16" rx="1.5"/><rect x="12" y="8" width="7" height="16" rx="1.5"/><rect x="21" y="8" width="7" height="16" rx="1.5"/><rect x="30" y="8" width="7" height="16" rx="1.5"/><rect x="39" y="8" width="6" height="16" rx="1.5"/>',
+  wrap3:'<rect x="3" y="3" width="13" height="12" rx="1.5"/><rect x="18" y="3" width="12" height="12" rx="1.5"/><rect x="32" y="3" width="13" height="12" rx="1.5"/><rect x="3" y="17" width="13" height="12" rx="1.5"/><rect x="18" y="17" width="12" height="12" rx="1.5"/>',
   fit:'<rect x="3" y="7" width="20" height="18" rx="2"/><rect x="26" y="7" width="19" height="18" rx="2"/>',
   section:'<rect x="3" y="3" width="42" height="26" rx="3" opacity=".3"/><rect x="8" y="9" width="14" height="14" rx="2"/><rect x="26" y="9" width="14" height="14" rx="2"/>',
   status:'<circle cx="9" cy="9" r="3.4"/><rect x="16" y="6.5" width="28" height="5" rx="2"/><circle cx="9" cy="23" r="3.4" opacity=".5"/><rect x="16" y="20.5" width="28" height="5" rx="2" opacity=".5"/>',
@@ -23,7 +25,8 @@ const ICON={
 };
 const GROUPS=[
   {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Groups in rows'],['board','Board','Groups as columns']]},
-  {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Cards never resize'],['fit','Fit container','Cards fill the space']]},
+  {k:'boardCols',title:'Board columns',onlyIf:['arrange','board'],opts:[['row','One row','All columns side by side, equal width'],['wrap3','3 per row','Equal columns, wrapping to the next row']]},
+  {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Three equal slots per row'],['fit','Fit container','1 to 3 cards fill the row']]},
   {k:'groupBy',title:'Group by',opts:[['section','Group','Hierarchy groups'],['status','Status','One area per status']]},
   {k:'sort',title:'Sort by',cols:3,opts:[['manual','As added','Order dashboards were added'],['name','Alphabetical','Tabs, groups and dashboards by name'],['count','Number of dashboards','Tabs and groups by how many dashboards they hold']]},
   {k:'view',title:'View',opts:[['cards','Cards','Visual cards'],['list','List','Compact table']],pro:['list']}
@@ -49,6 +52,7 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
     GROUPS.forEach(g=>{
+      if(g.onlyIf&&A[g.onlyIf[0]]!==g.onlyIf[1])return;
       if(g.k==='sort'){
         const dir=A.sortDir==='desc'?'desc':'asc',curS=(A.sortBy==='name'||A.sortBy==='count')?A.sortBy:'manual';
         h+=`<div class="card"><h3>${g.title}</h3><div class="opts" style="grid-template-columns:repeat(3,1fr)">`+g.opts.map(o=>{
