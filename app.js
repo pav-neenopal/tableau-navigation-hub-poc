@@ -414,6 +414,7 @@ function render(){
   if(byStatus)html=statusHtml(rows,L);
   else{html=lvHtml(rows,0,[],[],0,L,lastG,0);if(lastG<0)html='<section class="ctr d0 plain"><div class="ctr-body">'+html+'</div></section>';}
   content.innerHTML=html;
+  equalizeBoard(content);requestAnimationFrame(()=>equalizeBoard(content));setTimeout(()=>equalizeBoard(content),350);
   content.querySelectorAll('[data-lvtab]').forEach(b=>b.addEventListener('click',()=>{state.sel[b.dataset.lvtab]=b.dataset.val;render();}));
   content.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
   if(isAuthoring){
@@ -429,9 +430,28 @@ function render(){
   content.querySelectorAll('[data-addver]').forEach(b=>b.addEventListener('click',()=>addDashboard(null,b.dataset.addver)));
   bindVsel(content);
   content.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
-  content.querySelectorAll('.card-desc').forEach(d=>{const t=()=>{const o=d.classList.toggle('open');d.setAttribute('aria-expanded',o);d.title=o?'Click to collapse':'Click to read the full description';};d.addEventListener('click',t);d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();t();}});});
+  content.querySelectorAll('.card-desc').forEach(d=>{const t=()=>{const o=d.classList.toggle('open');d.setAttribute('aria-expanded',o);d.title=o?'Click to collapse':'Click to read the full description';};d.addEventListener('click',()=>{t();equalizeBoard(content);});d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();t();equalizeBoard(content);}});});
   content.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>zoomImage(b.dataset.zoom,b.dataset.nav,b.dataset.title)));
   content.querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
+}
+/* board columns: the same container height for all, equal to the column with the most dashboards.
+   Columns are reset, then every one is set to the height of the tallest. It re-runs whenever the cards inside change size
+   (images loading, descriptions opening, window resizing) via a ResizeObserver. */
+let eqObs=null,eqT=0;
+function equalizeBoard(root){
+  root=root||$('dashboardContent');
+  if(eqObs)eqObs.disconnect();
+  root.querySelectorAll('.groups.board').forEach(g=>{
+    const cols=[...g.children].filter(x=>x.matches('section.ctr'));
+    cols.forEach(x=>{x.style.minHeight='';});                       /* back to natural height */
+    if(cols.length<2)return;
+    const tallest=Math.ceil(Math.max(...cols.map(x=>x.getBoundingClientRect().height)));
+    cols.forEach(x=>{x.style.minHeight=tallest+'px';});
+  });
+  if(window.ResizeObserver){
+    if(!eqObs)eqObs=new ResizeObserver(()=>{clearTimeout(eqT);eqT=setTimeout(()=>equalizeBoard(),50);});
+    root.querySelectorAll('.groups.board .card-grid, .groups.board .card-desc').forEach(n=>eqObs.observe(n));   /* only content boxes: columns themselves are being resized here */
+  }
 }
 function cardHtml(r,cnt){
   const key=primaryLinkFor(r),cs=state.cardStyles[key]||{},nav=safeLink(r['Dashboard Link']),img=state.images[key]||'',title=r['Dashboard Name'],id=escapeHtml(r.manualId||'');
@@ -694,7 +714,8 @@ function tableHtml(rows){
     +'</tbody></table></div>';
 }
 $('nameSearch').addEventListener('input',e=>{state.search[searchKey()]=e.target.value;render();});
-let rz,lastW=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('dashboardContent').clientWidth;if(Math.abs(w-lastW)>8||colsNow()!==state.cols){lastW=w;render();}},120);});   /* card widths follow the dashboard width */
+let rz,lastW=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('dashboardContent').clientWidth;if(Math.abs(w-lastW)>8||colsNow()!==state.cols){lastW=w;render();}else equalizeBoard($('dashboardContent'));},120);});
+$('dashboardContent').addEventListener('load',()=>{clearTimeout(window.__eqT);window.__eqT=setTimeout(()=>equalizeBoard($('dashboardContent')),60);},true);   /* card images finish loading */   /* card widths follow the dashboard width */
 /* ---- detect another Navigation Hub in this workbook (shared via same-browser localStorage, authoring only) ---- */
 const REG='navhub.registry';
 function regRead(){try{return JSON.parse(localStorage.getItem(REG)||'null');}catch(e){return null;}}

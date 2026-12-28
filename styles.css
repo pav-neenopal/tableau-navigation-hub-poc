@@ -90,7 +90,7 @@ body.free .sum-tile::before,body.free #summaryBox::before{content:none !importan
 /* ---- containers (nested, one shade per depth) ---- */
 .groups{min-width:0}
 .groups.stack{display:flex;flex-direction:column;gap:16px}
-.groups.board{display:flex;gap:16px;align-items:flex-start;overflow-x:auto;padding-bottom:8px}
+.groups.board{display:flex;gap:16px;align-items:stretch;overflow-x:auto;padding-bottom:8px}
 .groups.board.fixed>section.ctr{flex:0 0 300px;max-width:300px}
 .groups.board.fit>section.ctr{flex:1 1 0;min-width:270px}
 .ctr{--cbl:var(--cb0,#c4c6c8);background:var(--cf0,#e1e3e6);border:1.5px solid var(--cbl);border-radius:14px;padding:6px 16px 16px;min-width:0}
@@ -211,3 +211,10 @@ body.dark .card-desc p{color:#c3cddb}
 .groups.board.wrap3>section.ctr,.groups.board.wrap3.fixed>section.ctr,.groups.board.wrap3.fit>section.ctr{flex:0 0 calc((100% - 32px)/3);max-width:calc((100% - 32px)/3);min-width:0}
 @media(max-width:760px){.groups.board.wrap3>section.ctr{flex-basis:calc((100% - 16px)/2);max-width:calc((100% - 16px)/2)}}
 @media(max-width:480px){.groups.board.wrap3>section.ctr{flex-basis:100%;max-width:100%}}
+
+/* ---- board: every column container is as tall as the column with the most dashboards ---- */
+.groups.board>section.ctr{display:flex;flex-direction:column}
+.groups.board>section.ctr>.ctr-body{flex:1}
+.groups.board>section.ctr>.ctr-body>.card-grid{align-content:start}
+.groups.board>section.ctr{box-sizing:border-box}
+.groups.board.wrap3{align-items:stretch;align-content:flex-start}
