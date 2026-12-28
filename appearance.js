@@ -13,6 +13,10 @@ const ICON={
   manual:'<rect x="3" y="5" width="30" height="5" rx="2"/><rect x="3" y="13.5" width="42" height="5" rx="2"/><rect x="3" y="22" width="22" height="5" rx="2"/>',
   name:'<text x="4" y="22" font-size="15" font-weight="700" font-family="Segoe UI,Arial">A</text><text x="17" y="22" font-size="11" font-family="Segoe UI,Arial">\u2192</text><text x="31" y="22" font-size="15" font-weight="700" font-family="Segoe UI,Arial">Z</text>',
   count:'<rect x="4" y="20" width="8" height="8" rx="1.5"/><rect x="16" y="14" width="8" height="14" rx="1.5"/><rect x="28" y="8" width="8" height="20" rx="1.5"/><rect x="40" y="3" width="5" height="25" rx="1.5" opacity=".4"/>',
+  'name-asc':'<text x="4" y="22" font-size="14" font-weight="700" font-family="Segoe UI,Arial">A</text><path d="M20 16h10m-4-4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/><text x="34" y="22" font-size="14" font-weight="700" font-family="Segoe UI,Arial">Z</text>',
+  'name-desc':'<text x="4" y="22" font-size="14" font-weight="700" font-family="Segoe UI,Arial">Z</text><path d="M20 16h10m-4-4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2"/><text x="34" y="22" font-size="14" font-weight="700" font-family="Segoe UI,Arial">A</text>',
+  'count-asc':'<rect x="6" y="20" width="8" height="8" rx="1.5"/><rect x="20" y="13" width="8" height="15" rx="1.5"/><rect x="34" y="5" width="8" height="23" rx="1.5"/>',
+  'count-desc':'<rect x="6" y="5" width="8" height="23" rx="1.5"/><rect x="20" y="13" width="8" height="15" rx="1.5"/><rect x="34" y="20" width="8" height="8" rx="1.5"/>',
   asc:'<path d="M24 5l9 10h-6v12h-6V15h-6z"/>',
   desc:'<path d="M24 27l9-10h-6V5h-6v12h-6z"/>',
   list:'<rect x="3" y="4" width="42" height="5" rx="2"/><rect x="3" y="13.5" width="42" height="5" rx="2"/><rect x="3" y="23" width="42" height="5" rx="2"/>'
@@ -21,8 +25,7 @@ const GROUPS=[
   {k:'arrange',title:'Layout',opts:[['stacked','Stacked','Groups in rows'],['board','Board','Groups as columns']]},
   {k:'fit',title:'Cards',opts:[['fixed','Fixed size','Cards never resize'],['fit','Fit container','Cards fill the space']]},
   {k:'groupBy',title:'Group by',opts:[['section','Group','Hierarchy groups'],['status','Status','One area per status']]},
-  {k:'sortBy',title:'Sort by',opts:[['manual','As added','Order dashboards were added'],['name','Alphabetical','By name'],['count','Number of dashboards','By how many dashboards each holds']]},
-  {k:'sortDir',title:'Sort order',opts:[['asc','Ascending','A to Z, fewest first'],['desc','Descending','Z to A, most first']],dep:'sortBy'},
+  {k:'sort',title:'Sort by',cols:5,opts:[['manual','As added','Order added'],['name-asc','A to Z','By name'],['name-desc','Z to A','By name'],['count-asc','Fewest first','By dashboards'],['count-desc','Most first','By dashboards']]},
   {k:'view',title:'View',opts:[['cards','Cards','Visual cards'],['list','List','Compact table']],pro:['list']}
 ];
 tableau.extensions.initializeDialogAsync().then(op=>{
@@ -46,14 +49,15 @@ tableau.extensions.initializeDialogAsync().then(op=>{
       return `<button class="fo${A.font===f.id?' on':''}" data-fo="${esc(f.id)}" ${l?'disabled':''}><span class="aa" style="font-family:${esc(f.stack)}">Aa</span><span class="ft"><b style="font-family:${esc(f.stack)}">${esc(f.name)}</b><span class="s">${esc(f.tag)}</span></span>${l?PRO:''}</button>`;}).join('')+'</div>'
       +'<p class="note" style="margin-top:10px">One font for the whole hub. Titles, tabs, group headings, card names and descriptions each keep their own size and weight.</p></div>';
     GROUPS.forEach(g=>{
-      if(g.dep&&A[g.dep]==='manual')return;
-      h+=`<div class="card"><h3>${g.title}</h3><div class="opts"${g.opts.length===3?' style="grid-template-columns:repeat(3,1fr)"':''}>`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
-        return `<button class="opt${A[g.k]===o[0]?' on':''}" data-k="${g.k}" data-v="${o[0]}" ${lk?'disabled':''}><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>${lk?PRO:''}</button>`;}).join('')+'</div></div>';
+      h+=`<div class="card"><h3>${g.title}</h3><div class="opts${g.cols===5?' c5':''}"${g.cols?' style="grid-template-columns:repeat('+g.cols+',1fr)"':''}>`+g.opts.map(o=>{const lk=g.pro&&g.pro.includes(o[0])&&!P.pro;
+        const cur=g.k==='sort'?(A.sortBy==='name'||A.sortBy==='count'?A.sortBy+'-'+(A.sortDir==='desc'?'desc':'asc'):'manual'):A[g.k];
+        return `<button class="opt${cur===o[0]?' on':''}" data-k="${g.k}" data-v="${o[0]}" ${lk?'disabled':''}><svg viewBox="0 0 48 32">${ICON[o[0]]}</svg><b>${o[1]}</b><span class="s">${o[2]}</span>${lk?PRO:''}</button>`;}).join('')+'</div></div>';
     });
     $('body').innerHTML=h;$('body').scrollTop=y;
     $('body').querySelectorAll('.th').forEach(b=>b.onclick=()=>{A.theme=b.dataset.th;draw();live();});
     $('body').querySelectorAll('.fo').forEach(b=>b.onclick=()=>{A.font=b.dataset.fo;draw();live();});
-    $('body').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{A[b.dataset.k]=b.dataset.v;draw();live();});
+    $('body').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+      if(b.dataset.k==='sort'){const v=b.dataset.v,p=v.split('-');A.sortBy=p[0];A.sortDir=p[1]||'asc';}else A[b.dataset.k]=b.dataset.v;draw();live();});
     if($('dm'))$('dm').onclick=()=>{A.dark=!A.dark;draw();live();};
     if($('pw'))$('pw').onclick=()=>{A.popWin=!A.popWin;draw();};
   }
