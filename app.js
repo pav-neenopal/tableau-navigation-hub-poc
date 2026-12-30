@@ -33,10 +33,19 @@ function dlgOpts(w,h,style){
   if(window.tableau&&tableau.DialogStyle)o.dialogStyle=popWin()?tableau.DialogStyle.Window:(style==='modeless'?tableau.DialogStyle.Modeless:tableau.DialogStyle.Modal);
   return o;
 }
+/* While a pop-up is open everything that edits the hub is locked, so Cancel (or closing the pop-up) can only undo that pop-up's own changes. */
+let dialogOpen=false;
+const LOCKED='.author-only,.card-actions,.edit-btn,.add-img,.hdr-tools,.onboard,.tree-btn,#logoEmpty';
+async function showDialog(url,payload,opts){
+  dialogOpen=true;document.body.classList.add('dlg-open');
+  try{return await tableau.extensions.ui.displayDialogAsync(url,payload,opts);}
+  finally{dialogOpen=false;document.body.classList.remove('dlg-open');}
+}
+['click','change'].forEach(t=>document.addEventListener(t,e=>{if(dialogOpen&&e.target.closest&&e.target.closest(LOCKED)){e.stopPropagation();e.preventDefault();}},true));
 const FREE_LIMIT=25;const isPro=()=>state.license==='pro';
 document.body.classList.add('viewer');
 const DEFAULT_THEME={title:{text:'Navigation Hub',color:'',font:'',size:26,w:null,h:null},desc:{text:'',color:'',font:'',size:14,w:null,h:null},logo:{src:'',w:null,h:56},header:{radius:10,height:null,padding:16,outer:0},summary:{radius:10,height:null,padding:12,outer:0,bg:''},tile:{w:null,h:null,bg:''},tileTitle:{},tileNum:{},statusColors:{},tabs:{},headings:{},headerBg:'',pageBg:'',preset:'slate',font:'modern'};
-state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.search={};state.lastTab=null;state.listMode=false;state.link=null;state.iid='';state.skipDetect=false;state.cols=4;state.license='free';
+state.cardStyles={};state.sheetRows=[];state.manual=[];state.session=null;state.search={};state.lastTab=null;state.listMode=false;state.more={};state.pk=new Map();state.cols=4;state.license='free';
 state.theme=JSON.parse(JSON.stringify(DEFAULT_THEME));
 function px(v){return (v||v===0)?v+'px':'';}
 /* ---- colour helpers; dark mode derives dark versions of whatever colours the author picked ---- */
@@ -139,18 +148,39 @@ function applyTheme(){
   r.fontFamily=F.stack;
 }
 function mergeTheme(t){const m=Object.assign({},DEFAULT_THEME,t);['title','desc','logo','header','summary','tile','tileTitle','tileNum','tabs','headings'].forEach(k=>{m[k]=Object.assign({},DEFAULT_THEME[k],t[k]||{});});return m;}
-async function saveTheme(){
-  if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
-  tableau.extensions.settings.set('hub.theme',JSON.stringify(state.theme));
-  await tableau.extensions.settings.saveAsync();
+/* ---- saving: everything is written through flush(). If the workbook cannot save a change, the hub goes back to the last saved state
+   and says so, so what is on screen is always what is stored. ---- */
+let lastSaved=null;
+const snapshot=()=>({manual:JSON.stringify(state.manual),images:JSON.stringify(state.images),cards:JSON.stringify(state.cardStyles),theme:JSON.stringify(state.theme),mode:state.listMode?'list':'cards',license:state.license});
+const markSaved=()=>{lastSaved=snapshot();};
+function revertToSaved(){
+  const s=lastSaved;if(!s)return;
+  try{
+    state.manual=JSON.parse(s.manual);state.images=JSON.parse(s.images);state.cardStyles=JSON.parse(s.cards);state.theme=mergeTheme(JSON.parse(s.theme));state.listMode=s.mode==='list';state.license=s.license;
+    const S=tableau.extensions.settings;S.set('hub.manual',s.manual);S.set('hub.images',s.images);S.set('hub.cards',s.cards);S.set('hub.theme',s.theme);S.set('hub.mode',s.mode);S.set('hub.license',s.license);
+  }catch(e){console.warn('Could not return to the saved state:',e);}
+  state.sel={};state.lastTab=null;applyTheme();applyLicense();rebuildRows();render();
 }
+async function flush(){
+  if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
+  const S=tableau.extensions.settings,s=snapshot();
+  try{
+    S.set('hub.manual',s.manual);S.set('hub.images',s.images);S.set('hub.cards',s.cards);S.set('hub.theme',s.theme);S.set('hub.mode',s.mode);S.set('hub.license',s.license);
+    await S.saveAsync();lastSaved=s;
+  }catch(e){
+    revertToSaved();
+    const err=new Error('The change could not be saved, so it was undone. '+((e&&e.message)||'')+' (Large card images are the usual cause.)');err.reverted=true;throw err;
+  }
+}
+const saveTheme=flush;
+const saveMsg=e=>e&&e.reverted?e.message:'Could not save: '+((e&&e.message)||e);
 async function openDialog(payload,page){
   if(!isAuthoring) return null;
   try{
     const url=new URL(page||'dialog.html',location.href).href;
     const sz=payload.size||{width:420,height:Math.min(780,payload.groups.reduce((s,g)=>s+(g.numsOnly?50:(g.colorOnly?120:(g.textOnly?110:(g.allowText?330:270))))+Math.ceil((g.nums||[]).length/2)*66,130))};
     const opts=dlgOpts(sz.width,sz.height,'modeless');   /* modeless: the hub stays visible while editing */
-    const res=await tableau.extensions.ui.displayDialogAsync(url,JSON.stringify(payload),opts);
+    const res=await showDialog(url,JSON.stringify(payload),opts);
     return res?JSON.parse(res):null;
   }catch(e){ console.warn('Dialog closed or failed:',e); if(e&&e.errorCode&&e.errorCode!=='dialog-closed-by-user') $('dataState').textContent='Dialog error: '+e.message; return null; }
 }
@@ -165,7 +195,7 @@ async function dlg(payload,mutate,after,page){
   const s=JSON.parse(snap);state.theme=s.t;state.cardStyles=s.c;state.listMode=lm;after();return false;
 }
 const redraw=()=>{applyTheme();render();};
-async function persist(){try{await saveTheme();}catch(e){alert('Could not save: '+e.message);}}
+async function persist(){try{await saveTheme();}catch(e){alert(saveMsg(e));}}
 const WH=[{key:'w',label:'Width (px)'},{key:'h',label:'Height (px)'}];
 const BOX=[{key:'radius',label:'Corner rounding (px)'},{key:'height',label:'Height (px)'},{key:'padding',label:'Inner padding (px)'},{key:'outer',label:'Outer padding (px)'}];
 const proNums=n=>isPro()?n:[];   /* sizes and dimensions are Pro; Free edits text, font and colours only */
@@ -213,7 +243,9 @@ const verLabel=r=>norm(r.Version)||'Default';
 const allRows=()=>state.sheetRows.concat(state.manual);
 const dashCount=()=>new Set(allRows().map(vKey)).size;
 function pickVersion(k,vs){const v=vs.find(x=>rid(x)===state.vsel[k]);return v||vs.find(x=>/^prod(uction)?$/i.test(norm(x.Version)))||vs[0];}
-function primaryLinkFor(row){const k=vKey(row);return(state.manual.find(m=>vKey(m)===k)||row)['Dashboard Link'];}
+/* the link a card's image and format are stored under = the first version's link. Looked up in a table built once per refresh, so cards stay fast with thousands of dashboards. */
+function rebuildPk(){const pk=new Map();state.manual.forEach(m=>{const k=vKey(m);if(!pk.has(k))pk.set(k,m['Dashboard Link']);});state.pk=pk;}
+function primaryLinkFor(row){const k=row.__k||vKey(row),p=state.pk.get(k);return p!==undefined?p:(state.manual.find(m=>vKey(m)===k)||row)['Dashboard Link'];}
 function forgetCard(gone){
   const sibs=state.manual.filter(m=>m!==gone&&vKey(m)===vKey(gone)),pk=gone['Dashboard Link'];
   if(!sibs.length){delete state.images[pk];delete state.cardStyles[pk];return;}
@@ -262,17 +294,18 @@ async function accessDialog(){
   try{
     const H=hierCfg(),opts=dlgOpts(960,720);
     const items=dashGroups().map(vs=>{const p=vs[0];return{id:rid(p),name:p['Dashboard Name'],path:H.map(l=>lvVal(p,l)),users:p.Users||'',groups:p.UserGroups||''};});
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),enforce:accessOn()}),opts);
+    const res=await showDialog(new URL('access.html',location.href).href,JSON.stringify({items,levels:H.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),enforce:accessOn()}),opts);
     const r=JSON.parse(res||'{}');if(!r.entries)return;
     r.entries.forEach(e=>{const row=allRows().find(x=>rid(x)===e.id);if(!row)return;
       allRows().filter(x=>vKey(x)===vKey(row)).forEach(x=>{if(e.users)x.Users=e.users;else delete x.Users;if(e.groups)x.UserGroups=e.groups;else delete x.UserGroups;});});   /* every version shares the dashboard's access */
     state.theme.access={on:!!r.enforce};
-    await saveAll();await saveTheme();
+    await saveAll();
     if(r.download)downloadAccessCsv();
     await loadAccess();updateAccessUi();refresh();
-  }catch(e){console.warn('Access control dialog closed or failed:',e);}
+  }catch(e){if(e&&e.reverted)alert(e.message);else console.warn('Access control dialog closed or failed:',e);}
 }
 function rebuildRows(){
+  rebuildPk();
   const rows=allRows(),canon={},groups=new Map();
   rows.forEach(r=>{const k=String(r.Status).toLowerCase();r.Status=canon[k]||(canon[k]=r.Status);});
   rows.forEach(r=>{const k=vKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);});
@@ -280,22 +313,17 @@ function rebuildRows(){
   groups.forEach((vs,k)=>{if(accessActive()&&!(state.allowed&&state.allowed.set.has(accessKey(vs[0],state.allowed.m))))return;const multi=isPro()&&vs.length>1,sel=multi?pickVersion(k,vs):vs[0],rep=Object.assign({},sel);rep.__k=k;rep.__vers=multi?vs:null;reps.push(rep);});   /* one card per dashboard; Free shows the first version only */
   state.rows=isPro()?reps:reps.slice(0,FREE_LIMIT);
 }
-async function saveAll(){
-  if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
-  const s=tableau.extensions.settings;
-  s.set('hub.manual',JSON.stringify(state.manual));s.set('hub.images',JSON.stringify(state.images));s.set('hub.cards',JSON.stringify(state.cardStyles));
-  await s.saveAsync();regWrite();
-}
-async function saveManual(){return saveAll();}
-async function moveCard(id,path){
-  const it=state.manual.find(m=>m.manualId===id);if(!it)return;
-  const sibs=state.manual.filter(m=>vKey(m)===vKey(it));   /* every version of the dashboard moves together */
-  let changed=false;
-  path.forEach(([slot,v])=>{const f=slot==='status'?'Status':LV_FIELDS[slot];sibs.forEach(m=>{if(m[f]!==v){m[f]=v;changed=true;}});});
-  if(!changed)return;
-  try{await saveAll();}catch(e){alert('Could not save: '+e.message);}
-  rebuildRows();render();
-}
+async function saveAll(){return flush();}
+async function saveManual(){return flush();}
+/* in-page yes/no question (the browser's own confirm box can be blocked inside Tableau) */
+function askYesNo(title,text,yes,no){return new Promise(res=>{
+  const o=document.createElement('div');o.className='ask';
+  o.innerHTML=`<div class="ask-in" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><h3>${escapeHtml(title)}</h3><p>${escapeHtml(text)}</p><div class="ask-acts"><button class="secondary" data-n>${escapeHtml(no||'Cancel')}</button><button data-y>${escapeHtml(yes||'OK')}</button></div></div>`;
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();done(false);}};
+  const done=v=>{o.remove();document.removeEventListener('keydown',key,true);res(v);};
+  o.querySelector('[data-y]').onclick=()=>done(true);o.querySelector('[data-n]').onclick=()=>done(false);
+  document.addEventListener('keydown',key,true);document.body.appendChild(o);o.querySelector('[data-y]').focus();
+});}
 async function addDashboard(editId,tplId){
   if(!isAuthoring) return;
   if(!editId&&!tplId&&!isPro()&&dashCount()>=FREE_LIMIT){alert('The Free plan supports up to '+FREE_LIMIT+' dashboards. Upgrade to Pro for unlimited dashboards.');return;}
@@ -304,11 +332,20 @@ async function addDashboard(editId,tplId){
     const L=levels(),opts=dlgOpts(560,(L.length>2?820:740)+(isPro()?90:0));
     const uniq=k=>[...new Set(state.rows.map(r=>r[k]))];
     const lvs=L.map((l,i)=>({slot:l.slot,field:LV_FIELDS[l.slot],dflt:LV_DEFAULT[l.slot],label:lvLabel(l,i),options:[...new Set(state.rows.map(r=>lvVal(r,l)))],def:i===0&&l.type==='tab'?state.activeSector:''}));
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('add.html',location.href).href,JSON.stringify({pro:isPro(),versions:[...new Set(state.manual.map(m=>norm(m.Version)).filter(Boolean))],statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,tpl:tpl?Object.assign({},tpl):null,image:src?(state.images[primaryLinkFor(src)]||''):''}),opts);
+    const res=await showDialog(new URL('add.html',location.href).href,JSON.stringify({pro:isPro(),versions:[...new Set(state.manual.map(m=>norm(m.Version)).filter(Boolean))],statuses:uniq('Status'),levels:lvs,edit:cur?Object.assign({},cur):null,tpl:tpl?Object.assign({},tpl):null,image:src?(state.images[primaryLinkFor(src)]||''):''}),opts);
     const r=JSON.parse(res||'{}');
     if(!r.item) return;
     const img=r.item.image,rmImg=!!r.item.removeImage;delete r.item.image;delete r.item.removeImage;
     if(tpl)LV_FIELDS.forEach(f=>{if(r.item[f]===undefined&&tpl[f]!==undefined)r.item[f]=tpl[f];});   /* a new version inherits the levels that are hidden on this plan */
+    if(!cur&&!tpl){   /* same name and levels as an existing dashboard: it would silently become a version of it, so ask first */
+      const k=vKey(r.item),twins=state.manual.filter(m=>vKey(m)===k),nm=r.item['Dashboard Name'];
+      if(twins.length){
+        if(!isPro()){alert('\u201c'+nm+'\u201d already exists in this place. Versions are a Pro feature, so use a different name or place.');return;}
+        const lab=norm(r.item.Version).toLowerCase();
+        if(!lab||twins.some(t=>norm(t.Version).toLowerCase()===lab)){alert('\u201c'+nm+'\u201d already exists in this place. To add this as a new version, give it a Version name that is not used yet (for example Production or Test).');return;}
+        if(!(await askYesNo('Add as a new version?','\u201c'+nm+'\u201d already exists in this place. Add this as a new version of it? Both will show on one card, with a version selector.','Add as new version','Cancel')))return;
+      }
+    }
     let target;
     if(cur){
       const sibs=state.manual.filter(m=>m!==cur&&vKey(m)===vKey(cur));   /* other versions keep following the shared details */
@@ -318,10 +355,11 @@ async function addDashboard(editId,tplId){
       if(oldL!==newL){['images','cardStyles'].forEach(k=>{if(state[k][oldL]){state[k][newL]=state[k][oldL];delete state[k][oldL];}});}
       target=cur;
     } else {target=Object.assign({manualId:'m'+Date.now()},r.item);state.manual.push(target);}
+    rebuildPk();
     if(img) state.images[primaryLinkFor(target)]=img;
     else if(rmImg&&cur) delete state.images[primaryLinkFor(target)];   /* Remove image in the Edit dialog */
     await saveAll();await refresh();
-  }catch(e){console.warn('Add dashboard dialog closed or failed:',e);}
+  }catch(e){if(e&&e.reverted)alert(e.message);else console.warn('Add dashboard dialog closed or failed:',e);}
 }
 function normalizeStatus(s){ return norm(s)||'No status'; }
 const KNOWN_ACCENT={live:'#2e9e5b',development:'#e0a100',review:'#4a6fe0'};
@@ -353,12 +391,18 @@ function renderSummary(rows){
 let NARROW=false;   /* true when cards sit in a single narrow column (Board layout) */
 const lineage=(r,L)=>{const g=L.filter(l=>l.type==='group');return(g.length?g:L).map(l=>lvVal(r,l)).join(' › ');};
 function tabBar(key,vals,sel){return '<div class="level-tabs">'+vals.map(v=>`<button class="sector-tab lvtab ${v===sel?'active':''}" data-lvtab="${escapeHtml(key)}" data-val="${escapeHtml(v)}">${escapeHtml(v)}</button>`).join('')+'</div>';}
-function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}" data-path="${escapeHtml(JSON.stringify(p))}"><div class="ctr-head category-heading"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span></div><div class="ctr-body">${inner}</div></section>`;}
+function ctrHtml(v,count,p,dg,side,inner){return `<section class="ctr d${Math.min(dg,3)}${side?' side':''}"><div class="ctr-head category-heading"><span class="ctr-name">${escapeHtml(v)}</span><span class="grp-count">${count}</span></div><div class="ctr-body">${inner}</div></section>`;}
 const groupsWrap=(board,inner)=>'<div class="groups '+(board?'board '+boardCols():'stack')+' '+(fitMode()?'fit':'fixed')+'">'+inner+'</div>';
-function leafHtml(rows,u){return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${sortRows(rows).map(r=>cardHtml(r,rows.length)).join('')}</div>`;}
+/* a group draws its first PAGE_CARDS cards, then a "Show more" button, so a group with hundreds of dashboards still opens instantly */
+const PAGE_CARDS=60;
+function leafHtml(rows,u,key){
+  const all=sortRows(rows),k=String(key||''),lim=PAGE_CARDS+(state.more[k]||0),left=all.length-lim;
+  return `<div class="card-grid" style="${gridStyle(rows.length,u)}">${all.slice(0,lim).map(r=>cardHtml(r,rows.length)).join('')}</div>`
+    +(left>0?`<div class="more-row"><button class="secondary" data-more="${escapeHtml(k)}">Show ${Math.min(PAGE_CARDS,left)} more</button><span class="more-n">${left} not shown</span></div>`:'');
+}
 /* one level of the hierarchy: tab levels become a button row, group levels become nested containers */
 function lvHtml(rows,i,anc,path,dg,L,lastG,u){
-  if(i>=L.length)return leafHtml(rows,u);
+  if(i>=L.length)return leafHtml(rows,u,anc.join('\u0001'));
   const lv=L[i];
   if(lv.type==='tab'){
     if(i===0)return lvHtml(rows,1,[state.activeSector],[[lv.slot,state.activeSector]],dg,L,lastG,u);   /* root tabs live in the top tab bar */
@@ -378,7 +422,7 @@ function statusHtml(rows,L){
     let sel=state.sel[key];if(!vals.includes(sel))sel=state.sel[key]=vals[0];
     bars+=tabBar(key,vals,sel);rs=rs.filter(r=>lvVal(r,lv)===sel);anc=anc.concat(sel);});
   const m=new Map();rs.forEach(r=>{if(!m.has(r.Status))m.set(r.Status,[]);m.get(r.Status).push(r);});
-  return bars+groupsWrap(arrange()==='board',sortVals([...m.keys()],rs,r=>r.Status).map(v=>[v,m.get(v)]).map(([s,x])=>ctrHtml(s,x.length,[['status',s]],0,false,leafHtml(x,0))).join(''));
+  return bars+groupsWrap(arrange()==='board',sortVals([...m.keys()],rs,r=>r.Status).map(v=>[v,m.get(v)]).map(([s,x])=>ctrHtml(s,x.length,[['status',s]],0,false,leafHtml(x,0,'s'+anc.join('\u0001')+'|'+s))).join(''));
 }
 function render(){
   const L=levels(),byStatus=groupKey()==='Status',root=L[0],content=$('dashboardContent');
@@ -417,22 +461,12 @@ function render(){
   equalizeBoard(content);requestAnimationFrame(()=>equalizeBoard(content));setTimeout(()=>equalizeBoard(content),350);
   content.querySelectorAll('[data-lvtab]').forEach(b=>b.addEventListener('click',()=>{state.sel[b.dataset.lvtab]=b.dataset.val;render();}));
   content.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>addDashboard(b.dataset.edit)));
-  if(isAuthoring){
-    content.querySelectorAll('.dashboard-card[draggable]').forEach(c=>{
-      c.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move';c.classList.add('dragging');});
-      c.addEventListener('dragend',()=>c.classList.remove('dragging'));});
-    content.querySelectorAll('section.ctr[data-path]').forEach(sec=>{
-      sec.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();content.querySelectorAll('.drop-over').forEach(x=>{if(x!==sec)x.classList.remove('drop-over');});sec.classList.add('drop-over');});
-      sec.addEventListener('dragleave',e=>{if(!sec.contains(e.relatedTarget))sec.classList.remove('drop-over');});
-      sec.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();sec.classList.remove('drop-over');moveCard(e.dataTransfer.getData('text/plain'),JSON.parse(sec.dataset.path));});});
-  }
-  content.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone)forgetCard(gone);state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();}));
+  content.querySelectorAll('[data-more]').forEach(b=>b.addEventListener('click',()=>{state.more[b.dataset.more]=(state.more[b.dataset.more]||0)+PAGE_CARDS;render();}));
+  content.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{const gone=state.manual.find(m=>m.manualId===b.dataset.del);if(gone)forgetCard(gone);state.manual=state.manual.filter(m=>m.manualId!==b.dataset.del);try{await saveManual();}catch(e){alert(saveMsg(e));}rebuildRows();render();}));
   content.querySelectorAll('[data-addver]').forEach(b=>b.addEventListener('click',()=>addDashboard(null,b.dataset.addver)));
   bindVsel(content);
   content.querySelectorAll('[data-image]').forEach(b=>b.addEventListener('click',()=>chooseImage(b.dataset.image)));
   content.querySelectorAll('.card-desc').forEach(d=>{const t=()=>{const o=d.classList.toggle('open');d.setAttribute('aria-expanded',o);d.title=o?'Click to collapse':'Click to read the full description';};d.addEventListener('click',()=>{t();equalizeBoard(content);});d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();t();equalizeBoard(content);}});});
-  content.querySelectorAll('[data-zoom]').forEach(b=>b.addEventListener('click',()=>zoomImage(b.dataset.zoom,b.dataset.nav,b.dataset.title)));
-  content.querySelectorAll('[data-remove-image]').forEach(b=>b.addEventListener('click',()=>removeImage(b.dataset.removeImage)));
 }
 /* board columns: the same container height for all, equal to the column with the most dashboards.
    Columns are reset, then every one is set to the height of the tallest. It re-runs whenever the cards inside change size
@@ -457,7 +491,7 @@ function cardHtml(r,cnt){
   const key=primaryLinkFor(r),cs=state.cardStyles[key]||{},nav=safeLink(r['Dashboard Link']),img=state.images[key]||'',title=r['Dashboard Name'],id=escapeHtml(r.manualId||'');
   const L=levels(),byStatus=groupKey()==='Status',tag=byStatus?lineage(r,L):r.Status,tip=byStatus?'Lineage: '+L.map(l=>lvVal(r,l)).join(' › '):'Status',desc=norm(r.Description).slice(0,1000);
   const vsel=r.__vers?`<select class="vsel" data-vsel="${escapeHtml(r.__k)}" title="Version">${r.__vers.map(v=>`<option value="${escapeHtml(rid(v))}"${rid(v)===rid(r)?' selected':''}>${escapeHtml(verLabel(v))}</option>`).join('')}</select>`:'';
-  return `<article class="dashboard-card" data-id="${id}" ${isAuthoring?'draggable="true"':''}>${img?`<button type="button" class="preview zoomable" draggable="false" data-zoom="${escapeHtml(key)}" data-nav="${escapeHtml(nav)}" data-title="${escapeHtml(title)}" title="Click to enlarge" aria-label="Enlarge the preview of ${escapeHtml(title)}"><img draggable="false" src="${escapeHtml(img)}" alt="${escapeHtml(title)} preview" /></button>`:isAuthoring?`<button type="button" class="preview add-img" draggable="false" data-image="${escapeHtml(key)}" title="Add an image" aria-label="Add an image for ${escapeHtml(title)}"><span class="image-empty"><span class="plus">＋</span><span>Add image</span></span></button>`:`<div class="preview"><span class="image-empty"><span>No preview</span></span></div>`}<div class="card-body"><div class="card-title">${escapeHtml(title)}</div>${desc?`<div class="card-desc" title="Click to read the full description" tabindex="0" role="button" aria-expanded="false"><p>${escapeHtml(desc)}</p></div>`:''}<div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" draggable="false" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button>`:''}</div>`:''}</article>`;
+  return `<article class="dashboard-card" data-id="${id}">${img?`<div class="preview"><img draggable="false" src="${escapeHtml(img)}" alt="${escapeHtml(title)} preview" /></div>`:isAuthoring?`<button type="button" class="preview add-img" data-image="${escapeHtml(key)}" title="Add an image" aria-label="Add an image for ${escapeHtml(title)}"><span class="image-empty"><span class="plus">＋</span><span>Add image</span></span></button>`:`<div class="preview"><span class="image-empty"><span>No preview</span></span></div>`}<div class="card-body"><div class="card-title">${escapeHtml(title)}</div>${desc?`<div class="card-desc" title="Click to read the full description" tabindex="0" role="button" aria-expanded="false"><p>${escapeHtml(desc)}</p></div>`:''}<div class="card-bottom"><span class="${byStatus?'status grouptag':'status '+statusClass(tag)}" style="${byStatus?'':statusInline(tag)}" title="${escapeHtml(tip)}">${escapeHtml(tag)}</span>${vsel}<a class="open-link" href="${escapeHtml(nav)}" target="_blank" rel="noopener noreferrer">Open dashboard ↗</a></div></div>${isAuthoring?`<div class="card-actions"><button data-edit="${id}">Edit</button><button data-del="${id}" title="${r.__vers?'Deletes the version shown':'Delete'}">Delete</button>${isPro()?`<button data-addver="${id}" title="Add another version of this dashboard">＋ Version</button>`:''}</div>`:''}</article>`;
 }
 async function initTableau(){
   if(!window.tableau?.extensions){$('dataState').textContent='Tableau API unavailable (open inside Tableau or use local preview).';return;}
@@ -467,18 +501,14 @@ async function initTableau(){
     try{const t=JSON.parse(tableau.extensions.settings.get('hub.theme')||'{}');state.theme=mergeTheme(t);}catch(e){}
     try{state.manual=JSON.parse(tableau.extensions.settings.get('hub.manual')||'[]');}catch(e){}
     try{state.cardStyles=JSON.parse(tableau.extensions.settings.get('hub.cards')||'{}');}catch(e){}
-    {const S=tableau.extensions.settings;state.license=S.get('hub.license')==='pro'?'pro':'free';state.listMode=isPro()&&S.get('hub.mode')==='list';state.iid=S.get('hub.iid')||'';state.skipDetect=!!S.get('hub.skip');try{state.link=JSON.parse(S.get('hub.link')||'null');}catch(e){}}
+    {const S=tableau.extensions.settings;state.license=S.get('hub.license')==='pro'?'pro':'free';state.listMode=isPro()&&S.get('hub.mode')==='list';}
     isAuthoring=tableau.extensions.environment.mode==='authoring';
     document.body.classList.toggle('viewer',!isAuthoring);
     applyTheme();applyLicense();
-    await initLink();await loadAccess();updateAccessUi();refresh();
+    markSaved();await loadAccess();updateAccessUi();refresh();
   }catch(e){console.error(e);$('dataState').textContent='Tableau initialization failed: '+e.message;}
 }
-async function saveImages(){
-  if(!isAuthoring) throw new Error('Editing is only available in authoring mode.');
-  tableau.extensions.settings.set('hub.images',JSON.stringify(state.images));
-  await tableau.extensions.settings.saveAsync();
-}
+async function saveImages(){return flush();}
 function chooseImage(link){
   if(!isAuthoring) return;
   state.pendingImageLink=link;$('imagePicker').value='';$('imagePicker').click();
@@ -491,22 +521,6 @@ async function compressImage(file){
   if(sh>img.height){sh=img.height;sw=Math.round(sh*16/9);sx=Math.round((img.width-sw)/2);}
   const ctx=canvas.getContext('2d');ctx.drawImage(img,sx,sy,sw,sh,0,0,640,360);return canvas.toDataURL('image/jpeg',0.78);
 }
-async function removeImage(link){delete state.images[link];try{await saveImages();render();}catch(e){alert('Could not save image settings: '+e.message);}}
-/* enlarged card image, shown over the hub. Authors can also replace or remove the image from here */
-function closeZoom(){const z=$('zoomBox');if(z)z.remove();}
-function zoomImage(key,nav,title){
-  const src=state.images[key];if(!src)return;closeZoom();
-  const o=document.createElement('div');o.id='zoomBox';o.className='zoom';
-  o.innerHTML=`<div class="zoom-in" role="dialog" aria-modal="true" aria-label="Image preview"><div class="zoom-img"><img src="${escapeHtml(src)}" alt="${escapeHtml(title||'')} preview"></div>`
-    +`<div class="zoom-bar"><b title="${escapeHtml(title||'')}">${escapeHtml(title||'')}</b><span class="zoom-acts">`
-    +(isAuthoring?'<button class="secondary" data-zr>Replace image</button><button class="secondary" data-zd>Remove image</button>':'')
-    +`<a class="open-link" href="${escapeHtml(safeLink(nav))}" target="_blank" rel="noopener noreferrer">Open dashboard \u2197</a><button class="secondary zoom-x" data-zc title="Close" aria-label="Close">\u2715</button></span></div></div>`;
-  o.addEventListener('click',e=>{if(e.target===o||e.target.classList.contains('zoom-img'))closeZoom();});
-  o.querySelector('[data-zc]').onclick=closeZoom;
-  if(isAuthoring){o.querySelector('[data-zr]').onclick=()=>{closeZoom();chooseImage(key);};o.querySelector('[data-zd]').onclick=()=>{closeZoom();removeImage(key);};}
-  document.body.appendChild(o);o.querySelector('[data-zc]').focus();
-}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
 $('editTitleBtn').addEventListener('click',editTitle);
 $('addDashBtn').addEventListener('click',()=>addDashboard());
 $('editDescBtn').addEventListener('click',editDesc);
@@ -557,25 +571,25 @@ async function importCsv(text){
     if(colFor[0]===undefined&&ix('tabname')>=0)colFor[0]=ix('tabname');      /* older files */
     if(colFor[1]===undefined&&ix('groupname')>=0)colFor[1]=ix('groupname');
     if(I.name<0||I.link<0)throw new Error('Required columns: Level 1 … Level '+L.length+', Dashboard Name, Status, Link');
-    let add=0,upd=0,skip=0;
+    let add=0,upd=0,skip=0,joined=0;const byLink=new Map(state.manual.map(m=>[String(m['Dashboard Link']).toLowerCase(),m])),keys=new Set(state.manual.map(vKey));   /* lookup tables: the import stays fast with thousands of rows */
     t.slice(1).forEach((r,n)=>{
       const g=i=>i<0?'':norm(r[i]),link=g(I.link),name=g(I.name);
       if(!name||!/^https?:\/\//i.test(link)){skip++;return;}
       const it={'Dashboard Name':name,'Dashboard Link':link,Status:g(I.st)||'No status'};if(I.ver>=0)it.Version=g(I.ver);
       L.forEach((l,p)=>{it[LV_FIELDS[l.slot]]=(colFor[p]===undefined?'':g(colFor[p]))||LV_DEFAULT[l.slot];});
-      const cur=state.manual.find(m=>m['Dashboard Link'].toLowerCase()===link.toLowerCase());
-      if(cur){Object.assign(cur,it);upd++;}else{state.manual.push(Object.assign({manualId:'m'+Date.now()+'_'+n},it));add++;}
+      const cur=byLink.get(link.toLowerCase());
+      if(cur){Object.assign(cur,it);upd++;}else{const row=Object.assign({manualId:'m'+Date.now()+'_'+n},it),k=vKey(row);if(!norm(row.Version)&&keys.has(k))joined++;keys.add(k);state.manual.push(row);byLink.set(link.toLowerCase(),row);add++;}
     });
     const nm=lvNames();let nmc=false;L.forEach((l,p)=>{if(hn[p]&&!nm[l.slot]){nm[l.slot]=hn[p];nmc=true;}});
     if(nmc){state.theme.lvNames=nm;await saveTheme();}   /* names from the CSV headers fill empty level names */
     await saveAll();await refresh();
-    alert('Import done: '+add+' added, '+upd+' updated'+(skip?', '+skip+' skipped (missing name or valid https link)':'')+'.');
+    alert('Import done: '+add+' added, '+upd+' updated'+(skip?', '+skip+' skipped (missing name or valid https link)':'')+'.'+(joined?'\n\n'+joined+' added row'+(joined===1?' has':'s have')+' the same name and levels as another dashboard and no Version, so they were joined into one card. Add a Version column to name each one.':''));
   }catch(e){alert('Import failed: '+e.message);}
 }
 /* ---- hub package (Pro): one file with everything the hub stores, to start a hub in another workbook ----
    Saved: dashboards (levels, status, description, link, versions, access lists), card images, logo, theme, font, dark mode,
    layout, card widths, hierarchy, header and summary sizes, status colours, access setting and view.
-   Not saved: the license, this hub's own ID (hub.iid) and links to other hubs, so a package can start a hub anywhere.
+   Not saved: the license, so a package can start a hub anywhere.
    Everything is validated on load, so a crafted file cannot inject script or styles. */
 const PKG_VERSION=2,ROW_FIELDS=['Dashboard Name','Dashboard Link','Status','Description','Version','Users','UserGroups'].concat(LV_FIELDS);
 const IMG_RE=/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+=*$/,HEX_RE=/^#[0-9a-f]{6}$/i,SPANS=['1','2','3','4','full'],IMG_MAX=3*1024*1024;
@@ -644,16 +658,15 @@ async function restorePackage(text){
   try{
     S.set('hub.manual',JSON.stringify(rows));S.set('hub.images',JSON.stringify(images));S.set('hub.cards',JSON.stringify(cards));
     S.set('hub.theme',JSON.stringify(theme));S.set('hub.mode',mode);
-    if(S.get('hub.link'))S.erase('hub.link');   /* a loaded hub stands on its own */
     await S.saveAsync();
   }catch(e){   /* put the old settings back, so a failed load changes nothing */
     try{Object.keys(S.getAll()).forEach(k=>{if(!(k in before))S.erase(k);});Object.entries(before).forEach(([k,v])=>S.set(k,v));}catch(x){}
     alert('The package could not be loaded, so nothing was changed. '+((e&&e.message)||'')+(Object.keys(images).length?'\n\nLarge images are the usual cause. Try a package saved without card images.':''));
     return;
   }
-  state.manual=rows;state.images=images;state.cardStyles=cards;state.theme=mergeTheme(theme);state.listMode=mode==='list';state.link=null;
+  state.manual=rows;state.images=images;state.cardStyles=cards;state.theme=mergeTheme(theme);state.listMode=mode==='list';
   state.sel={};state.vsel={};state.search={};state.lastTab=null;state.activeSector='';state.status='All';
-  applyTheme();applyLicense();await loadAccess();updateAccessUi();refresh();regWrite();
+  state.more={};markSaved();applyTheme();applyLicense();await loadAccess();updateAccessUi();refresh();
   alert('Hub package loaded: '+dashCount()+' dashboards, '+Object.keys(images).length+' card images, '+(theme.logo.src?'the logo, ':'')+preset().name+' theme, '+hubFont().name+' font.'+(W.length?'\n\n'+W.join('\n'):''));
 }
 /* ---- Export / Import: one dialog for the CSV dashboard list and the hub package ----
@@ -669,7 +682,7 @@ async function transferDialog(focus){
     if(pro)Object.assign(info.current,{images:Object.keys(state.images).length,logo:!!(state.theme.logo&&state.theme.logo.src),
       access:state.manual.filter(r=>r.Users||r.UserGroups).length,theme:preset().name,font:hubFont().name,dark:!!state.theme.dark,
       levels:levels().length,view:state.listMode?'list':'cards',bytes:{all:size({images:true,access:true}),noImages:size({images:false,access:true})}});
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('csv.html',location.href).href,JSON.stringify(info),opts);
+    const res=await showDialog(new URL('csv.html',location.href).href,JSON.stringify(info),opts);
     const r=JSON.parse(res||'{}');
     if(r.action==='export-csv')exportCsv();
     else if(r.action==='export-package'&&pro)exportPackage({images:!!r.images,access:!!r.access});
@@ -686,7 +699,8 @@ const arrange=()=>((state.theme.layout||{}).arrange==='board')?'board':'stacked'
 const groupKey=()=>((state.theme.layout||{}).groupBy==='status')?'Status':'Dashboard Category';
 /* ---- sort: tabs, groups and status areas by name or by number of dashboards; dashboards by name ---- */
 const sortCfg=()=>{const s=(state.theme.layout||{}).sort||{};return{by:['name','count'].includes(s.by)?s.by:'manual',dir:s.dir==='desc'?'desc':'asc'};};
-const byName=(a,b)=>String(a).localeCompare(String(b),undefined,{sensitivity:'base',numeric:true});
+const COLL_NAT=new Intl.Collator(undefined,{sensitivity:'base',numeric:true}),COLL_BASE=new Intl.Collator(undefined,{sensitivity:'base'});   /* built once: much faster than localeCompare with options on every comparison */
+const byName=(a,b)=>COLL_NAT.compare(String(a),String(b));
 function sortVals(vals,rows,valFn){
   const c=sortCfg();if(c.by==='manual')return vals;
   const m=c.dir==='desc'?-1:1,n=new Map();
@@ -708,55 +722,15 @@ function searchKey(){return state.listMode?'__list':state.activeSector;}
 function tableHtml(rows){
   const L=levels(),cols=[['Dashboard Name','n',r=>r['Dashboard Name']]].concat(L.map((l,i)=>[lvLabel(l,i),'l'+i,r=>lvVal(r,l)])).concat([['Status','s',r=>r.Status]]).concat(isPro()?[['Version','v',r=>r.__vers?verLabel(r):'']]:[]);
   const cur=cols.find(c=>c[1]===state.sort.k)||cols[0],d=state.sort.d;
-  const sorted=rows.slice().sort((a,b)=>String(cur[2](a)||'').localeCompare(String(cur[2](b)||''),undefined,{sensitivity:'base'})*d);
+  const sorted=rows.map(r=>[String(cur[2](r)||''),r]).sort((a,b)=>COLL_BASE.compare(a[0],b[0])*d).map(x=>x[1]);
   return '<div class="table-wrap"><table class="hub-table"><thead><tr>'+cols.map(c=>`<th data-sort="${c[1]}">${c[0]}${cur[1]===c[1]?(d>0?' ▲':' ▼'):''}</th>`).join('')+'<th>Link</th></tr></thead><tbody>'
     +sorted.map(r=>`<tr><td class="nm" title="${escapeHtml(r.Description||'')}">${escapeHtml(r['Dashboard Name'])}</td>${L.map(l=>`<td>${escapeHtml(lvVal(r,l))}</td>`).join('')}<td><span class="status ${statusClass(r.Status)}" style="${statusInline(r.Status)}">${escapeHtml(r.Status)}</span></td>${isPro()?`<td>${r.__vers?`<select class="vsel" data-vsel="${escapeHtml(r.__k)}">${r.__vers.map(v=>`<option value="${escapeHtml(rid(v))}"${rid(v)===rid(r)?' selected':''}>${escapeHtml(verLabel(v))}</option>`).join('')}</select>`:'<span class="none">–</span>'}</td>`:''}<td><a class="open-link" href="${escapeHtml(safeLink(r['Dashboard Link']))}" target="_blank" rel="noopener noreferrer">Open ↗</a></td></tr>`).join('')
     +'</tbody></table></div>';
 }
-$('nameSearch').addEventListener('input',e=>{state.search[searchKey()]=e.target.value;render();});
+let srchT=0;$('nameSearch').addEventListener('input',e=>{state.search[searchKey()]=e.target.value;clearTimeout(srchT);srchT=setTimeout(render,180);});   /* redraw once typing pauses */
 let rz,lastW=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const w=$('dashboardContent').clientWidth;if(Math.abs(w-lastW)>8||colsNow()!==state.cols){lastW=w;render();}else equalizeBoard($('dashboardContent'));},120);});
 $('dashboardContent').addEventListener('load',()=>{clearTimeout(window.__eqT);window.__eqT=setTimeout(()=>equalizeBoard($('dashboardContent')),60);},true);   /* card images finish loading */   /* card widths follow the dashboard width */
-/* ---- detect another Navigation Hub in this workbook (shared via same-browser localStorage, authoring only) ---- */
-const REG='navhub.registry';
-function regRead(){try{return JSON.parse(localStorage.getItem(REG)||'null');}catch(e){return null;}}
 function wbName(){try{const d=tableau.extensions.dashboardContent.dashboard;return d.workbookName||(d.workbook&&d.workbook.name)||'';}catch(e){return '';}}
-function regWrite(){
-  if(!isAuthoring||state.link||!state.iid)return;
-  const rows=state.sheetRows.concat(state.manual);if(!rows.length)return;
-  try{localStorage.setItem(REG,JSON.stringify({iid:state.iid,wb:wbName(),title:state.theme.title.text||'Navigation Hub',updated:Date.now(),
-    rows:rows.map((r,i)=>{const c=Object.assign({},r,{manualId:r.manualId||'s'+i});delete c.Users;delete c.UserGroups;return c;}),statusColors:state.theme.statusColors||{}}));}catch(e){}
-}
-function applyReg(reg){
-  state.manual=reg.rows.map(r=>Object.assign({},r));
-  state.theme.statusColors=reg.statusColors||{};
-  state.listMode=true;state.lastTab=null;state.link={iid:reg.iid,updated:reg.updated};
-}
-async function saveLink(){
-  const S=tableau.extensions.settings;
-  S.set('hub.manual',JSON.stringify(state.manual));S.set('hub.link',JSON.stringify(state.link));S.set('hub.mode','list');
-  S.set('hub.theme',JSON.stringify(state.theme));
-  await S.saveAsync();
-}
-async function initLink(){
-  if(!isAuthoring)return;
-  const S=tableau.extensions.settings;
-  if(!state.iid){state.iid='i'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);S.set('hub.iid',state.iid);try{await S.saveAsync();}catch(e){}}
-  const reg=regRead();
-  if(reg&&reg.iid!==state.iid){
-    if(state.link){   // already linked: pick up dashboards added to the first hub
-      if(reg.iid===state.link.iid&&reg.updated!==state.link.updated){applyReg(reg);try{await saveLink();}catch(e){console.warn(e);}}
-      return;
-    }
-    if(isPro()&&!state.sheetRows.concat(state.manual).length&&!state.skipDetect){
-      $('detectMsg').textContent='Navigation Hub detected in this workbook (“'+reg.title+'”, '+reg.rows.length+' dashboards). Show it here as a simple list?';
-      $('detectBar').hidden=false;
-      $('detectUse').onclick=async()=>{applyReg(reg);$('detectBar').hidden=true;try{await saveLink();}catch(e){alert('Could not save: '+e.message);}rebuildRows();render();refresh();};
-      $('detectNo').onclick=async()=>{$('detectBar').hidden=true;try{S.set('hub.skip','1');await S.saveAsync();}catch(e){}};
-      return;
-    }
-  }
-  regWrite();
-}
 function applyLicense(){const p=isPro();updateAccessUi();document.body.classList.toggle('free',!p);$('csvBtn').textContent='Export / Import';$('brandBadge').hidden=p;$('licenseSel').value=state.license;}
 async function editAppearance(){
   if(!isAuthoring)return;
@@ -775,16 +749,16 @@ async function editAppearance(){
   };
   if(await dlg(payload,apply,redraw,'appearance.html')){
     if(canWin())setPopWin(pw);
-    try{const S=tableau.extensions.settings;S.set('hub.theme',JSON.stringify(state.theme));S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}   /* one save */
-    catch(e){alert('Could not save: '+e.message);}
+    try{await flush();}   /* one save */
+    catch(e){alert(saveMsg(e));}
   }
 }
 /* License switch - testing only. Persisted in the workbook. */
 $('licenseSel').addEventListener('change',async e=>{
   if(!isAuthoring)return;
   state.license=e.target.value==='pro'?'pro':'free';if(!isPro())state.listMode=false;
-  try{const S=tableau.extensions.settings;S.set('hub.license',state.license);S.set('hub.mode',state.listMode?'list':'cards');await S.saveAsync();}catch(err){alert('Could not save: '+err.message);}
-  state.lastTab=null;applyTheme();applyLicense();await loadAccess();refresh();if(isPro())initLink();
+  try{await flush();}catch(err){alert(saveMsg(err));return;}
+  state.lastTab=null;applyTheme();applyLicense();await loadAccess();refresh();
 });
 async function hierDialog(){
   if(!isAuthoring)return;
@@ -792,20 +766,20 @@ async function hierDialog(){
     const pro=isPro(),opts=dlgOpts(620,pro?740:580);
     const empty=[0,1,2,3].map(s=>state.manual.filter(r=>!norm(r[LV_FIELDS[s]])).length);
     const samples=[0,1,2,3].map(s=>{const v=[...new Set(allRows().map(r=>norm(r[LV_FIELDS[s]])).filter(Boolean))];return{list:v.slice(0,3),n:v.length};});   /* example values help when reordering */
-    const res=await tableau.extensions.ui.displayDialogAsync(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT,names:lvNames(),samples}),opts);
+    const res=await showDialog(new URL('hier.html',location.href).href,JSON.stringify({pro,levels:levels(),empty,defaults:LV_DEFAULT,names:lvNames(),samples}),opts);
     const r=JSON.parse(res||'{}');if(!r.hier&&!r.names)return;
     if(r.names&&typeof r.names==='object'){const nm={};[0,1,2,3].forEach(s=>{const v=cleanName(r.names[s]);if(v)nm[s]=v;});state.theme.lvNames=nm;}   /* names: both plans */
     if(pro&&Array.isArray(r.hier)){state.theme.hier=r.hier;
       (r.fill||[]).forEach(s=>state.manual.forEach(m=>{if(!norm(m[LV_FIELDS[s]]))m[LV_FIELDS[s]]=LV_DEFAULT[s];}));}   /* structure: Pro only */
     state.sel={};state.lastTab=null;
-    await saveAll();await saveTheme();rebuildRows();render();
-  }catch(e){console.warn('Hierarchy dialog closed or failed:',e);}
+    await saveAll();rebuildRows();render();
+  }catch(e){if(e&&e.reverted)alert(e.message);else console.warn('Hierarchy dialog closed or failed:',e);}
 }
 async function treeDialog(){
   try{
     const L=levels(),opts=dlgOpts(900,740);
     const items=state.rows.map(r=>({p:L.map(l=>lvVal(r,l)),name:r['Dashboard Name'],status:r.Status,color:accentFor(r.Status),link:safeLink(r['Dashboard Link']),vers:r.__vers?r.__vers.map(verLabel):null}));
-    await tableau.extensions.ui.displayDialogAsync(new URL('tree.html',location.href).href,JSON.stringify({title:state.theme.title.text||'Navigation Hub',levels:L.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),items,hidden:dashCount()-state.rows.length}),opts);
+    await showDialog(new URL('tree.html',location.href).href,JSON.stringify({title:state.theme.title.text||'Navigation Hub',levels:L.map((l,i)=>({n:i+1,type:l.type,name:lvName(l.slot)})),items,hidden:dashCount()-state.rows.length}),opts);
   }catch(e){console.warn('Tree dialog closed or failed:',e);}
 }
 $('hierBtn').addEventListener('click',hierDialog);

@@ -48,8 +48,6 @@ body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover)){outline:2px dashed
 body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover))::before{content:attr(data-label);position:absolute;top:0;left:0;font-size:10px;font-weight:700;color:#fff;background:#f2994a;padding:1px 6px;border-radius:0 0 4px 0;z-index:5;pointer-events:none}
 body:not(.viewer) .hdr-master:hover:not(:has(.hdr-box:hover))>.hdr-tools{display:flex}
 
-.dashboard-card[draggable=true]{cursor:grab}.dashboard-card.dragging{opacity:.4}
-section.drop-over{outline:2px dashed #2f80ed;outline-offset:4px;border-radius:8px;background:#2f80ed0d}
 
 .filter-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:22px}
 .filter-bar .status-filter{margin:0;flex:1 1 auto}
@@ -67,8 +65,6 @@ select.secondary{background:#fff;color:#344054;border:1px solid #d0d5dd;border-r
 .list-name{font-weight:650;color:#27364b}
 .list-desc{font-size:12px;color:#8a94a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list-go{color:#344f73;font-weight:700}
-.detect-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eef4ff;border:1px solid #cddcf8;color:#27364b;border-radius:10px;padding:10px 14px;margin:14px 0}
-.detect-bar span{flex:1;min-width:200px}
 
 .table-wrap{overflow-x:auto}
 .hub-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #e2e7ed;border-radius:11px;overflow:hidden;box-shadow:0 2px 5px #10182808}
@@ -103,7 +99,6 @@ body.free .sum-tile::before,body.free #summaryBox::before{content:none !importan
 .ctr.side>.ctr-head{margin:0;padding:4px 14px 4px 0;border-right:1.5px solid var(--cbl);align-self:stretch;flex-direction:column;align-items:flex-start;gap:4px;word-break:break-word}
 .ctr.plain{padding-top:14px}
 .grp-count{font-weight:600;color:#a0a8b5}
-.ctr.drop-over{background-image:linear-gradient(#2f80ed22,#2f80ed22)}
 .level-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
 .level-tabs .sector-tab{padding:7px 13px;font-size:13px}
 .tree-btn{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;margin-left:auto}
@@ -138,7 +133,6 @@ body.dark .hub-table td{border-color:var(--dk-line,#34445a);color:#dbe4f0}
 body.dark .hub-table tbody tr:hover{background:var(--dk-s2,#27364b)}
 body.dark .status.grouptag{background:var(--dk-s2,#27364b);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
 body.dark .vsel{background:var(--dk-s2,#27364b);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
-body.dark .detect-bar{background:var(--dk-s1,#1d2736);color:#dbe4f0;border-color:var(--dk-line,#34445a)}
 body.dark .app-header,body.dark footer{border-color:var(--dk-line,#34445a)}
 body.dark .tree-btn{color:#dbe4f0}
 body.dark .level-tabs .sector-tab.active{color:#e8eef7}
@@ -177,23 +171,11 @@ body:not(.viewer) .app-header:hover{outline:none!important}
 body:not(.viewer) .app-header::before{content:none!important}
 #brandBadge b{font-weight:750;color:var(--title-ink,#27364b)}
 
-/* ---- card image: click to enlarge, or click the empty space to add one ---- */
+/* ---- card image: authors can click the empty space to add one ---- */
 button.preview{display:flex;width:100%;padding:0;margin:0;border:0;border-radius:0;font:inherit;font-weight:400;color:var(--ink-soft,#8a94a3);background:var(--preview-bg,#e9edf2)}
-button.preview.zoomable{cursor:zoom-in}
-button.preview.zoomable:hover img{transform:scale(1.03)}
-.preview img{transition:transform .25s ease}
 button.preview.add-img{cursor:pointer}
 button.preview.add-img:hover,button.preview.add-img:focus-visible{outline:2px dashed var(--accent,#344f73);outline-offset:-6px}
 button.preview.add-img:hover .image-empty{color:var(--accent,#344f73)}
-.zoom{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.72);animation:zf .15s ease}
-@keyframes zf{from{opacity:0}to{opacity:1}}
-.zoom-in{display:flex;flex-direction:column;max-width:min(1100px,100%);max-height:100%;background:var(--card-bg,#fff);border-radius:12px;overflow:hidden;box-shadow:0 12px 40px #0006}
-.zoom-img{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--preview-bg,#e9edf2)}
-.zoom-img img{display:block;max-width:100%;max-height:calc(100vh - 110px);object-fit:contain}
-.zoom-bar{flex:none;display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--card-line,#e2e7ed)}
-.zoom-bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--card-ink,#27364b)}
-.zoom-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.zoom-acts button{padding:6px 10px;font-size:12px}
-.zoom-x{min-width:32px}
 
 /* ---- description on the card: a contained block between the title and the status row ---- */
 .card-desc{position:relative;background:var(--card-desc-bg,#f5f7fa);border:1px solid var(--card-line,#e6eaf0);border-left:3px solid var(--accent,#344f73);border-radius:8px;padding:8px 10px;cursor:pointer}
@@ -218,3 +200,17 @@ body.dark .card-desc p{color:#c3cddb}
 .groups.board>section.ctr>.ctr-body>.card-grid{align-content:start}
 .groups.board>section.ctr{box-sizing:border-box}
 .groups.board.wrap3{align-items:stretch;align-content:flex-start}
+
+/* while a pop-up is open the controls that edit the hub are locked (Cancel can then only undo that pop-up's changes) */
+body.dlg-open .author-only,body.dlg-open .card-actions,body.dlg-open .edit-btn,body.dlg-open .add-img,body.dlg-open .hdr-tools,body.dlg-open .onboard,body.dlg-open .tree-btn{pointer-events:none;opacity:.5}
+
+/* "Show more" under a group that has many dashboards */
+.more-row{display:flex;align-items:center;gap:12px;margin:12px 0 2px}
+.more-n{font-size:12px;color:var(--ink-soft,#566072)}
+
+/* in-page yes/no question */
+.ask{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.55)}
+.ask-in{width:min(420px,100%);background:var(--card-bg,#fff);color:var(--card-ink,#27364b);border:1px solid var(--card-line,#e2e7ed);border-radius:12px;padding:18px 20px 14px;box-shadow:0 12px 40px #0004}
+.ask-in h3{margin:0 0 8px;font-size:16px}
+.ask-in p{margin:0 0 14px;font-size:13.5px;line-height:1.5}
+.ask-acts{display:flex;gap:8px;justify-content:flex-end}
